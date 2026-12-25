@@ -7,7 +7,11 @@ import { digits, hashText, normal } from './text.ts';
 
 const NUMBER = /\$?\d[\d,.]*\d%?|\d+%?|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/gi;
 
+const PLACEHOLDER = /\[[^\]\n]{1,60}\]|\{\{?[^}\n]{1,60}\}\}?|<(?:your|agent|client|name|insert)[^>\n]{0,40}>|_{4,}|\bX{3,}\b/gi;
+
 export const AD_TYPES: AdType[] = ['mls', 'caption', 'buyer_email', 'flyer'];
+/** A group email gets the same wording review as an ad, because it reaches as many people. */
+export const needsReview = (t: DraftType): boolean => isAd(t) || t === 'group_email';
 export const isAd = (t: DraftType): t is AdType => (AD_TYPES as string[]).includes(t);
 
 const ACCESS = /step-free|no-step|zero-step|stair-free|ramp|elevator|wide(?:ned)? (?:door|hall)|roll-in|grab bars?|single[- ](?:story|level)|first-floor/i;
@@ -17,8 +21,10 @@ export function signature(type: DraftType, s: Settings, p?: PropertyDetail | nul
   if (type === 'mls') return '';
   const who = s.teamName || s.licensedName || s.agentName;
   const lines = [[who, s.brokerName].filter(Boolean).join(', ')];
+  if (type === 'letter') return [lines[0], s.phone].filter(Boolean).join('\n');
   if (type !== 'follow_up_text' && type !== 'caption') lines.push([s.phone, s.email, s.website].filter(Boolean).join(' · '));
   if (p?.listing.otherBroker) lines.push(`Listed by ${p.listing.otherBroker}`);
+  if (type === 'group_email') lines.push(s.mailAddress, 'Don’t want these? Reply "stop" and I’ll take you off the list.');
   if (type === 'flyer') lines.push('Equal Housing Opportunity');
   return lines.filter(Boolean).join('\n');
 }
@@ -29,6 +35,8 @@ export interface CheckContext {
   settings: Settings; today: string; contact: Contact | null; property: PropertyDetail | null;
   /** What the app knows about this person, for spotting numbers a draft made up. */
   history?: string;
+  /** How many people a group email can go to right now. */
+  recipients?: number;
 }
 
 /** Every rule that decides whether a draft may leave the app. Pure: same input, same answer, no model involved. */
@@ -39,6 +47,7 @@ export function evaluateDraft(d: Draft, ctx: CheckContext): CheckResult {
   const ad = isAd(d.type);
 
   if (!d.body.trim()) blocks.push({ code: 'empty', message: 'There’s nothing written yet.' });
+  for (const quote of new Set(text.match(PLACEHOLDER) ?? [])) blocks.push({ code: 'placeholder', message: `"${quote}" is a blank that was never filled in.`, fix: 'Fill it in or take it out.', quote });
 
   // Who may be contacted
   if (c) {
@@ -46,12 +55,16 @@ export function evaluateDraft(d: Draft, ctx: CheckContext): CheckResult {
     const status = c.permissions[channel].status;
     if (c.doNotContact) blocks.push({ code: 'do_not_contact', message: `${c.name} is marked do not contact.` });
     if (c.optedOut && d.purpose === 'marketing') blocks.push({ code: 'opted_out', message: `${c.name} opted out of marketing.` });
-    if (status === 'no') blocks.push({ code: 'channel_refused', message: `${c.name} said no to ${channel === 'text' ? 'texts' : 'email'}.` });
-    if (status === 'unknown') {
+    if (d.type === 'letter') { /* paper needs no channel permission */ }
+    else if (status === 'no') blocks.push({ code: 'channel_refused', message: `${c.name} said no to ${channel === 'text' ? 'texts' : 'email'}.` });
+    else if (status === 'unknown') {
       const issue = { code: 'permission_unknown', message: `You haven’t recorded permission to ${channel} ${c.name}.`, fix: 'Record when and how they agreed.' };
       (channel === 'text' || d.purpose === 'marketing' ? blocks : warnings).push(issue);
     }
-  } else if (d.type === 'follow_up_text' || d.type === 'follow_up_email') {
+  } else if (d.type === 'group_email') {
+    if (!ctx.recipients) blocks.push({ code: 'no_recipients', message: 'Nobody in this group can get this email yet.', fix: 'It needs an email address and recorded permission.' });
+    if (!s.mailAddress.trim()) blocks.push({ code: 'mail_address', message: 'Group emails need a mailing address at the bottom. An office address or PO box is fine.', fix: 'Add it in Settings.' });
+  } else if (d.type === 'follow_up_text' || d.type === 'follow_up_email' || d.type === 'letter') {
     blocks.push({ code: 'no_contact', message: 'This draft isn’t linked to a person.' });
   }
 
@@ -95,14 +108,14 @@ export function evaluateDraft(d: Draft, ctx: CheckContext): CheckResult {
     if (d.type === 'flyer') warnings.push({ code: 'type_size', message: 'On the finished flyer, set the broker’s name at least half as large as the biggest contact detail.' });
   }
   if (d.type === 'follow_up_text' && d.body.length > 320) warnings.push({ code: 'long_text', message: `${d.body.length} characters is long for a text.` });
-  if ((d.type === 'follow_up_email' || d.type === 'buyer_email') && !d.subject.trim()) blocks.push({ code: 'subject', message: 'The email needs a subject.' });
-  if (c && !ad && ctx.history !== undefined) {
-    const known = new Set((digits(ctx.history).match(/\d[\d,.]*\d|\d/g) ?? []).map(n => n.replace(/,/g, '')));
+  if ((d.type === 'follow_up_email' || d.type === 'buyer_email' || d.type === 'group_email') && !d.subject.trim()) blocks.push({ code: 'subject', message: 'The email needs a subject.' });
+  if ((c && !ad && ctx.history !== undefined) || d.type === 'group_email') {
+    const known = new Set((digits(ctx.history ?? '').match(/\d[\d,.]*\d|\d/g) ?? []).map(n => n.replace(/,/g, '')));
     // The model has made up a roof date before. A number she never gave stops approval until she says it's right.
     for (const n of new Set(`${d.subject}\n${d.body}`.match(NUMBER) ?? [])) {
       const value = digits(n).replace(/[$,%]/g, '');
       if (known.has(value) || d.confirmed.includes(n)) continue;
-      blocks.push({ code: 'number', message: `"${n}" isn’t in your notes about ${c.name}.`, fix: 'Check it, or take it out.', quote: n, confirmable: true });
+      blocks.push({ code: 'number', message: `"${n}" ${c ? `isn’t in your notes about ${c.name}` : 'is a number I can’t check'}.`, fix: 'Check it, or take it out.', quote: n, confirmable: true });
     }
   }
 
@@ -118,11 +131,12 @@ export function evaluateDraft(d: Draft, ctx: CheckContext): CheckResult {
     if (ACCESS.test(q) && p?.facts.some(f => f.verified && ACCESS.test(`${f.label} ${f.value}`))) continue;
     blocks.push({ code: 'fair_housing', message: k.reason, fix: k.suggestion, quote: q });
   }
-  if (ad && !reviewed && d.body.trim()) blocks.push({ code: 'review_needed', message: 'The wording review hasn’t run on this version.', fix: 'Run the review.' });
+  const review = needsReview(d.type);
+  if (review && !reviewed && d.body.trim()) blocks.push({ code: 'review_needed', message: 'The wording review hasn’t run on this version.', fix: 'Run the review.' });
 
   // One complaint per sentence is enough: a fair-housing problem outranks "can't match this to a fact".
   for (let i = blocks.length - 1; i >= 0; i--) if (blocks[i]!.code === 'untraced' && blocks.some(b => b.code === 'fair_housing' && b.quote && blocks[i]!.quote!.includes(b.quote))) blocks.splice(i, 1);
 
   const fair = blocks.some(b => b.code === 'fair_housing');
-  return { blocks, warnings, summary: fair ? 'Fair-housing concerns to reword.' : ad && !reviewed ? 'Wording review not run yet.' : 'No concerns found in the text reviewed.' };
+  return { blocks, warnings, summary: fair ? 'Fair-housing concerns to reword.' : review && !reviewed ? 'Wording review not run yet.' : 'No concerns found in the text reviewed.' };
 }

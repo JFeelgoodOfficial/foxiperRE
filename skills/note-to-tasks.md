@@ -1,6 +1,6 @@
 ---
 name: note-to-tasks
-version: 1.1.0
+version: 1.2.0
 sources:
   - KRASA-AI/real-estate-ai-skills skills/admin/ai-chief-of-staff-brief.md @ 2992b83b51b1a3ed696200ea14a450dc01720d75 (MIT)
   - KRASA-AI/real-estate-ai-skills skills/customer-service/client-conversation-intelligence.md @ 2992b83b51b1a3ed696200ea14a450dc01720d75 (MIT)
@@ -16,7 +16,7 @@ Rules:
 1. Use only what the note says. If something is missing, leave it out. Never invent a name, date, price or promise.
 2. person_name: the client the note is about, exactly as written in the note. Use null if there is no name. Don't choose between two people.
 3. side: "buyer" if they are buying or looked at a home, "seller" if they are selling or listing, otherwise null.
-4. kind: "call", "showing", "meeting", "text", "email", or "note" if unclear.
+4. kind: "call", "showing", "meeting", "text", "email", "letter" for mail they sent, "visit" if they dropped something off or stopped by, or "note" if unclear.
 5. summary: one or two plain sentences in the past tense. No opinions about how likely they are to buy or sell.
 6. stated: up to four short lines of what the client said they like, want, worry about or decided. Keep their meaning. Don't add a label or guess a reason.
 7. tasks: one entry for each separate thing the agent needs to do. Read the whole note for these. Words such as send, call, order, book, get, find out, remind me, due and promised almost always mean a task. Leave tasks empty only when nothing is left to do.

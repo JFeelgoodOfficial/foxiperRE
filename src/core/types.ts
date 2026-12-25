@@ -4,14 +4,17 @@ export type Channel = 'call' | 'text' | 'email';
 export type PermissionStatus = 'unknown' | 'yes' | 'no';
 export type TaskKind = 'promise' | 'deadline' | 'follow_up' | 'todo';
 export type AdType = 'mls' | 'caption' | 'buyer_email' | 'flyer';
-export type DraftType = AdType | 'follow_up_text' | 'follow_up_email';
+export type DraftType = AdType | 'follow_up_text' | 'follow_up_email' | 'letter' | 'group_email';
 export type Purpose = 'marketing' | 'service';
-export type InteractionKind = 'call' | 'showing' | 'meeting' | 'text' | 'email' | 'note';
+export type InteractionKind = 'call' | 'showing' | 'meeting' | 'text' | 'email' | 'letter' | 'visit' | 'note';
+/** Ways of being in touch she can log with one press. */
+export const TOUCHES = ['call', 'text', 'email', 'meeting', 'letter', 'visit'] as const;
+export type Touch = (typeof TOUCHES)[number];
 export type FactSource = 'seller' | 'own_visit' | 'tax_record' | 'survey' | 'document' | 'other';
 
 export interface Permission { channel: Channel; status: PermissionStatus; obtainedAt: string | null; source: string | null }
 export interface Contact {
-  id: number; name: string; role: Role; phone: string; email: string; source: string;
+  id: number; name: string; role: Role; phone: string; email: string; address: string; source: string;
   buyerStage: string; sellerStage: string; nextStep: string; nextStepDue: string | null;
   lastContact: string | null; optedOut: boolean; doNotContact: boolean; createdAt: string;
   permissions: Record<Channel, Permission>;
@@ -19,7 +22,11 @@ export interface Contact {
 export interface Interaction {
   id: number; contactId: number; side: Side | null; kind: InteractionKind; happenedAt: string;
   rawNote: string; summary: string; stated: string[];
+  /** Sent to a whole group. Kept in their history, but it isn't the same as talking to them. */
+  toGroup: boolean;
 }
+export interface Group { id: number; name: string; everyDays: number | null; members: number }
+export interface Recipients { to: { id: number; name: string; email: string }[]; out: { id: number; name: string; why: 'permission' | 'opted_out' | 'refused' | 'no_email' }[] }
 export interface Task {
   id: number; title: string; due: string | null; kind: TaskKind; contactId: number | null; contactName: string | null;
   propertyId: number | null; side: Side | null; doneAt: string | null; createdAt: string;
@@ -41,10 +48,10 @@ export interface Review { hash: string; concerns: Concern[]; at: string; model: 
 
 export type DraftStatus = 'draft' | 'approved';
 export interface Draft {
-  id: number; type: DraftType; purpose: Purpose; contactId: number | null; propertyId: number | null;
+  id: number; type: DraftType; purpose: Purpose; contactId: number | null; propertyId: number | null; groupId: number | null;
   subject: string; body: string; citations: Citation[]; confirmed: string[]; review: Review | null;
   skill: string; skillVersion: string; status: DraftStatus; approvedBy: string | null; approvedAt: string | null;
-  approvedHash: string | null; usedAt: string | null; createdAt: string; updatedAt: string;
+  approvedHash: string | null; usedAt: string | null; sentAt: string | null; createdAt: string; updatedAt: string;
 }
 export interface Issue {
   code: string; message: string; fix?: string;
@@ -54,11 +61,11 @@ export interface Issue {
   confirmable?: boolean;
 }
 export interface CheckResult { blocks: Issue[]; warnings: Issue[]; summary: string }
-export interface DraftView extends Draft { check: CheckResult; signature: string; contactName: string | null; address: string | null }
+export interface DraftView extends Draft { check: CheckResult; signature: string; contactName: string | null; address: string | null; groupName: string | null; recipients: number | null }
 
 export interface Answer { text: string; date: string | null }
 export interface Settings {
-  agentName: string; licensedName: string; teamName: string; phone: string; email: string; website: string;
+  agentName: string; licensedName: string; teamName: string; phone: string; email: string; website: string; mailAddress: string; weeklyReach: number;
   brokerName: string; brokerConfirmedAt: string | null;
   mlsName: string; mlsLimit: number | null; mlsBrokerInRemarks: 'unknown' | 'required' | 'forbidden';
   writingSamples: string[];

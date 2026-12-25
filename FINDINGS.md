@@ -49,6 +49,8 @@ Unlock MLS's [glossary](https://assets.unlockmls.com/pu0snv8rn9fa/5iA3bLTWKv0dL7
 
 Later the same day: the broker supplies no CRM. She has paid for Buffini's CRM in the past. Public remarks stop at 1,024 characters, with the strongest highlights in the first 550.
 
+Asked what she liked in Buffini's CRM, she named relationships, letters, drop-bys, groups she makes herself and useful seasonal emails. She didn't like automatic emails, she wasn't good at tracking contacts, and she now teaches full time. So the app has groups, a short weekly list, one-press logging, letters and group emails she sends herself. It doesn't read her messages or call history: macOS would need Full Disk Access, which opens everyone's private messages to the app.
+
 Still open: what Unlock MLS says about AI. Until that is answered in writing, no MLS records go into the app.
 
 One of Foxiper's own tests, `test_commands.js`, fails on Fridays with or without the patch. It expects "tomorrow" to come before "Friday".

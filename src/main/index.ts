@@ -83,8 +83,8 @@ async function main() {
   const api = windowApi({
     desk, model,
     copy: text => clipboard.writeText(text),
-    async email(to, subject, body) {
-      const url = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replace(/\n/g, '\r\n'))}`;
+    async email(to, subject, body, bcc = []) {
+      const url = `mailto:${encodeURIComponent(to)}?${bcc.length ? `bcc=${bcc.map(encodeURIComponent).join(',')}&` : ''}subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replace(/\n/g, '\r\n'))}`;
       await shell.openExternal(url);
     },
     listBackups: () => listBackups(backups),

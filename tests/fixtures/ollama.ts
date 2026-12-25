@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 export type Reply = (input: any, call: number) => unknown;
 export interface FakeOllama { url: string; asked: { skill: string; input: any; body: any }[]; replies: Record<string, Reply>; close(): Promise<void> }
 
-const SKILL_OF: [RegExp, string][] = [[/rough note into a short record/, 'note'], [/draft one follow-up/, 'follow'], [/property copy/, 'copy'], [/housing ad copy/, 'review']];
+const SKILL_OF: [RegExp, string][] = [[/rough note into a short record/, 'note'], [/draft one follow-up/, 'follow'], [/property copy/, 'copy'], [/housing ad copy/, 'review'], [/email from a real estate agent/, 'group']];
 
 export async function fakeOllama(replies: Record<string, Reply> = {}, port = 0): Promise<FakeOllama> {
   const f: FakeOllama = {
@@ -19,6 +19,7 @@ export async function fakeOllama(replies: Record<string, Reply> = {}, port = 0):
       }),
       follow: i => ({ subject: 'The roof on Maple St', body: `Hi ${i.client.name.split(' ')[0]},\n\nThanks for walking through Maple St with me. You asked about the roof, so I'm getting its age and repair history from the seller and will send it over.\n\nWas there anything else on your mind after seeing it?` }),
       copy: i => ({ subject: 'New on Maple St', sentences: i.facts.slice(0, 5).map((x: any) => ({ text: `${x.fact}: ${x.value}.`, fact_ids: [x.id] })) }),
+      group: i => ({ subject: 'Before the next freeze', body: `Hi there,\n\nA cold night is easier with a little prep.\n\n- Cover outdoor faucets.\n- Bring potted plants inside.\n- Find your water shutoff.\n\nIf something about your home is puzzling you, just reply.` }),
       review: () => ({ concerns: [] }),
       ...replies,
     },

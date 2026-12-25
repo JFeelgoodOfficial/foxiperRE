@@ -71,6 +71,18 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX tasks_open ON tasks(done_at, due);
   CREATE INDEX facts_property ON facts(property_id);
   `,
+  `
+  CREATE TABLE groups (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, every_days INTEGER, created_at TEXT NOT NULL);
+  CREATE TABLE group_members (
+    group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE, contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+    PRIMARY KEY (group_id, contact_id)
+  );
+  CREATE INDEX group_members_contact ON group_members(contact_id);
+  ALTER TABLE contacts ADD COLUMN address TEXT NOT NULL DEFAULT '';
+  ALTER TABLE drafts ADD COLUMN group_id INTEGER REFERENCES groups(id) ON DELETE CASCADE;
+  ALTER TABLE drafts ADD COLUMN sent_at TEXT;
+  ALTER TABLE interactions ADD COLUMN to_group INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export function openDb(file: string): DatabaseSync {

@@ -6,7 +6,7 @@ A desktop app for a licensed Texas agent, opened from Foxiper. Records stay in a
 |---|---|
 | `PLAN.md` | Scope and rules. It wins any disagreement. |
 | `FINDINGS.md` | What Foxiper's source shows, and what still has to be checked on her Mac |
-| `INSTALL.md` | Codex: build, install, connect, test, update, remove |
+| `INSTALL.md` | Install with one script, by hand or with Codex; connect, test, update, remove |
 | `GUIDE.md` | Her: one page on using it |
 | `integration/foxiper/` | A draft patch for Foxiper |
 

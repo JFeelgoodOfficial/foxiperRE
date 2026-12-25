@@ -1,38 +1,57 @@
 # Install on her Mac
 
-For Codex. Read `PLAN.md` and `FINDINGS.md` first. Don't edit app code, change macOS security settings, or print secrets. Show her what you plan to change and wait for her OK.
+The app is already written and tested. Nobody needs an AI to build it: one script does the work and says what to do if it stops.
+
+## The short way
+
+| Way | Use |
+|---|---|
+| Terminal | No AI. Run the commands below. |
+| Codex with Luna, two chats | Best fit for the $20 plan. Prompt 1, then prompt 2 in a new chat. |
+| Codex with Astra, one chat | Prompt 1, then prompt 2 in the same chat. Uses more of the plan for the same result. |
+
+Save Astra for prompt 3, which is needed only if Foxiper has changed.
+
+In Terminal, signed in to a GitHub account that can see this private repository:
+
+```
+git clone https://github.com/JFeelgoodOfficial/foxiperRE.git ~/foxiper-realestate
+cd ~/foxiper-realestate
+./install.sh
+./install.sh connect
+```
+
+`connect` adds the Real Estate button to Foxiper. If Foxiper isn't in `~/foxiper-app`, add its folder: `./install.sh connect /path/to/foxiper`. Quit Foxiper first.
+
+### Prompt 1: the app
+
+> Install an app that is already written and tested. Don't read PLAN.md or the source code. If ~/foxiper-realestate doesn't exist, clone https://github.com/JFeelgoodOfficial/foxiperRE.git there. In that folder run ./install.sh once. It needs the internet, my Applications folder and Keychain, so ask me to approve running it outside your sandbox. It prints little, so wait for it. If it ends with DONE, show me its "note" lines and stop. If it says STOP, do only what its "do" line says and run it once more. If it stops at the same place again, show me those lines and stop. Don't edit code or tests, change security settings, or print any token.
+
+### Prompt 2: the Foxiper button
+
+> In ~/foxiper-realestate, read only integration/foxiper/README.md and integration/foxiper/foxiper-e24654b.patch. In five lines or fewer, tell me what the patch changes and anything unsafe in it, then wait for my OK. After that, ask me to quit Foxiper and run ./install.sh connect, outside your sandbox. If it says DONE, stop. If it says STOP, show me the lines and stop. Don't change Foxiper any other way.
+
+### Prompt 3: only if `connect` says Foxiper has changed
+
+> In ~/foxiper-realestate, read integration/foxiper/README.md and integration/foxiper/foxiper-e24654b.patch. My Foxiper code has moved on, so the patch doesn't apply. Back up my Foxiper code folder, then make the same changes by hand. Read only the parts of assistant.js, main.js, preload.js and chat.html that the patch touches. Don't add any tool beyond the six. Run each test_*.js file before and after, and show me the difference. If a test that passed now fails, put the backup back.
+
+The checks under "Mac tests" are for her to do by hand. They cost nothing.
 
 **Written on Linux.** The app, its rules and the window were tested there. Keychain, `codesign`, `open` and everything in "Mac tests" below have never run.
 
 ## Needs
 
-- macOS 13 or later, Apple silicon. On an Intel Mac, use `--x64` in place of `--arm64` in `package.json`.
+- macOS 13 or later, Apple silicon. On an Intel Mac, the script builds for Intel by itself.
 - Node 22.12 or later (built with Node 22 and 24).
 - Xcode command line tools, for `codesign`.
-- About 2 GB free for the build. The app itself is about 260 MB.
+- 3 GB free for the build. The app itself is about 260 MB.
 - Ollama with the Qwen model Foxiper already uses. The app works by hand without it, but no ad can be approved until the wording review runs.
 
-## Before you start
+## What the script does
 
-1. Fill in the open rows of `FINDINGS.md`.
-2. Back up Foxiper: copy its code folder and `~/Desktop/Foxiper`.
-3. If the app is already installed, open Settings, press **Back up now**, then quit it.
+It checks the Mac, downloads parts, runs the rule tests, builds, copies her records, moves the old app aside, installs the new one and starts it. Copies go to `before-install` in the data folder. `connect` backs up Foxiper's code, applies the patch, runs Foxiper's tests, and takes the patch out again if one breaks. It doesn't copy `~/Desktop/Foxiper`, where her Foxiper files are. The full log is `release/install.log`.
 
-## Build and install
-
-```
-npm ci
-npm test
-npm run package:mac
-```
-
-The result is `release/mac-arm64/Foxiper Real Estate.app`. Quit any running copy, then:
-
-```
-rm -rf "/Applications/Foxiper Real Estate.app"
-ditto "release/mac-arm64/Foxiper Real Estate.app" "/Applications/Foxiper Real Estate.app"
-open -a "Foxiper Real Estate"
-```
+It was tried on Linux with stand-ins for the Mac commands. It has not run on a Mac.
 
 It is signed only for the Mac that built it. Don't copy the built app to another Mac.
 
@@ -50,15 +69,7 @@ The database must stay out of iCloud Drive.
 
 The open command is `open -a "Foxiper Real Estate"`. macOS brings the running copy forward, so it never starts a second one. To start the service with no window: `open -g -a "Foxiper Real Estate" --args --background`. With no window, it quits after 10 idle minutes.
 
-From Foxiper's folder, after its backup:
-
-```
-git apply --check <this repo>/integration/foxiper/foxiper-e24654b.patch
-git apply <this repo>/integration/foxiper/foxiper-e24654b.patch
-for t in test_*.js; do node "$t" || echo "FAILED $t"; done
-```
-
-If the check fails, her Foxiper differs from `e24654b`. Make the same changes by hand and save your version as a new patch in `integration/foxiper/`. `test_commands.js` fails on Fridays even without the patch.
+`./install.sh connect` adds the button. `test_commands.js` fails on Fridays even without the patch, and the script allows for that.
 
 The six tools are described in `integration/foxiper/README.md`.
 
@@ -79,16 +90,18 @@ Use made-up people.
 11. Read ten real drafts against their facts, and compare ten messy notes with their cards. `qwen3:8b` was tried on Linux with a handful of made-up notes, messages and listings, through llama.cpp instead of Ollama. It missed one appointment in a note, and invented a roof date and a "quiet location" that the app then stopped or now stops. Note any new kind of mistake.
 12. Settings says whether FileVault is on. If it is off, tell her and let her decide.
 13. Make a backup, delete a made-up person, restore, and check they are back.
+14. Make a group with two test addresses of your own. Approve a group email and press **Open in email**. Check that both addresses land in Bcc and the whole text arrives.
+15. Export one contact as a vCard from the Contacts app and import it.
 
-Write `INSTALL_REPORT.md` with what passed, what failed and exact errors. Leave out names, notes and tokens. If app code is the cause, stop there. If Foxiper is broken, restore its backup and tell her.
+If something fails, write down which number and what it said. Leave out names, notes and tokens. If Foxiper is broken, take the button out as described under Remove.
 
 ## Update
 
-Press **Back up now** in Settings, quit the app, pull, then repeat "Build and install". Records are outside the app, so replacing it leaves them alone. The database upgrades itself on first open. Check that a person she knows is still there.
+Press **Back up now** in Settings. Then, in `~/foxiper-realestate`: `git pull`, `./install.sh`. Records are outside the app, so replacing it leaves them alone. The database upgrades itself on first open. Check that a person she knows is still there.
 
 ## Remove
 
-1. In Foxiper's folder: `git apply -R <this repo>/integration/foxiper/foxiper-e24654b.patch`
+1. In Foxiper's folder: `git apply -R ~/foxiper-realestate/integration/foxiper/foxiper-e24654b.patch`
 2. Quit the app and delete it from Applications.
 3. `security delete-generic-password -s "Foxiper Real Estate" -a foxiper-link`
 4. Her records remain. Ask her before deleting them, and offer **Export to spreadsheets** first. Texas brokers have record-keeping duties, so she should check with her broker.
