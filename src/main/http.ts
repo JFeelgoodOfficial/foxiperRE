@@ -23,7 +23,8 @@ export const TOOLS = {
   open_app: tool(z.strictObject({ screen: z.enum(SCREENS).default('today'), record: id.optional() }), (h, i) => { h.open(i.screen, i.record ?? null); return { opened: i.screen }; }),
   get_today: tool(z.strictObject({}), h => {
     const t = todayView(h.desk.store), waiting = h.desk.store.drafts().filter(d => d.status === 'draft').length;
-    return { date: t.today, contact: t.queue.slice(0, 5).map(q => ({ name: q.name, reason: q.reason })), tasks: t.due.slice(0, 8).map(x => ({ title: x.title, due: x.due, person: x.contactName })), drafts_waiting: waiting };
+    return { date: t.today, contact: t.queue.slice(0, 5).map(q => ({ name: q.name, reason: q.reason })), tasks: t.due.slice(0, 8).map(x => ({ title: x.title, due: x.due, person: x.contactName })), drafts_waiting: waiting,
+      listings: h.desk.store.properties().slice(0, 12).map(p => ({ property_id: p.id, address: p.address })) };
   }),
   add_note: tool(z.strictObject({ text: z.string().min(1).max(6000), contact_id: id.optional() }), async (h, i) => {
     const p = h.desk.store.addProposal(await h.desk.propose(i.text, i.contact_id ?? null));
