@@ -8,7 +8,7 @@ Press **Real Estate** in Foxiper. A yellow room has something waiting for you. N
 
 **Listings** starts with facts. Tick **Checked** only for what you've confirmed. The copy is written from those.
 
-**Drafts** show what needs fixing. When nothing does, press **Approve**, then **Copy**. Changing a word takes the approval away, so you always approve the final version. The MLS description also can't include commission offers, names, contact details, links, access or showing notes, or open houses. You paste it and send it yourself; this app never sends anything.
+**Drafts** show what needs fixing. When nothing does, press **Approve**, then **Copy**. Changing a word takes the approval away, so you always approve the final version. The MLS description also can't include commission offers, names, contact details, links, access or showing notes, or open houses. It stops at 1,024 characters, and the card shows where the first 550 end so the strongest highlights can go before that. You paste it and send it yourself; this app never sends anything.
 
 **From Foxiper's chat,** start with `/desk`: "/desk who should I call today". Keep client details out of ordinary Foxiper chat, which saves what you type in a plain file, and out of Super Foxiper, which works in the cloud.
 

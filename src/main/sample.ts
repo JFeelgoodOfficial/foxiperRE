@@ -7,7 +7,7 @@ export function loadSample(s: Store) {
   if (s.contacts().length || s.properties().length) throw new UserError('Sample data only goes into an empty app.');
   const d = (n: number) => addDays(s.today(), n);
   s.tx(() => {
-    s.saveSettings({ agentName: 'Rosa', licensedName: 'Rosa Example', brokerName: 'Sample Oak Realty LLC', phone: '512-555-0142', email: 'rosa@example.com', mlsLimit: 1000 });
+    s.saveSettings({ agentName: 'Rosa', licensedName: 'Rosa Example', brokerName: 'Sample Oak Realty LLC', phone: '512-555-0142', email: 'rosa@example.com', mlsLimit: 1024 });
     s.confirmBroker('Sample Oak Realty LLC');
     const elena = s.addContact({ name: 'Elena Garcia', role: 'buyer', phone: '512-555-0118', email: 'elena@example.com', source: 'Open house', buyerStage: 'Touring homes' });
     const theo = s.addContact({ name: 'Theo Okafor', role: 'both', phone: '512-555-0163', email: 'theo@example.com', source: 'Referral', buyerStage: 'Waiting to sell first', sellerStage: 'Preparing to list' });

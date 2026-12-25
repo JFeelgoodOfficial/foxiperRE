@@ -4,7 +4,7 @@ import { call, count, DRAFT, useAction, useApp } from '../lib.tsx';
 import { Button, Check, Field, Key, Lock } from './bits.tsx';
 
 const AD = ['mls', 'caption', 'buyer_email', 'flyer'];
-const SAVE_AFTER = 450;
+const SAVE_AFTER = 450, LEAD = 550;   // her strongest points go in the first 550 characters of an MLS description
 
 export function DraftEditor({ draft, where }: { draft: DraftView; where?: string }) {
   const { go, say } = useApp(), { busy, run } = useAction();
@@ -52,6 +52,7 @@ export function DraftEditor({ draft, where }: { draft: DraftView; where?: string
         <Marked text={body} issues={[...blocks, ...warnings]} />
         <textarea ref={box} aria-label={`${DRAFT[view.type]} text`} value={body} onChange={e => setBody(e.target.value)} spellCheck placeholder="Write it here." />
       </div>
+      {view.type === 'mls' && <p className="hint">{count(body.length, 'character')}. {body.length > LEAD ? <>The first {LEAD} end at “…{body.slice(0, LEAD).trim().split(/\s+/).slice(-5).join(' ')}”. Put the strongest highlights before that.</> : `All of it fits in the first ${LEAD}, where the strongest highlights belong.`}</p>}
       {view.signature && <p className="signature"><span className="sr">Added by the app: </span>{view.signature}</p>}
       {view.contactId !== null && (
         <Field label="What this message is" hint="Marketing needs recorded permission. Answering something they asked about doesn’t, by email.">

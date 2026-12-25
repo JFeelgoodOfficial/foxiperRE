@@ -12,7 +12,7 @@ const CHANNELS: Channel[] = ['call', 'text', 'email'];
 
 export const DEFAULT_SETTINGS: Settings = {
   agentName: '', licensedName: '', teamName: '', phone: '', email: '', website: '', brokerName: '', brokerConfirmedAt: null,
-  mlsName: '', mlsLimit: null, mlsBrokerInRemarks: 'forbidden', writingSamples: [],
+  mlsName: '', mlsLimit: 1024, mlsBrokerInRemarks: 'forbidden', writingSamples: [],
   brokerAiAnswer: { text: '', date: null }, mlsAiAnswer: { text: '', date: null },
   modelUrl: 'http://127.0.0.1:11434', modelName: '', lastOpenedDay: null,
 };

@@ -120,6 +120,9 @@ describe('the approval gate', () => {
     expect(codes(await ad('Three bedrooms. 3% to the buyer’s agent.', 'flyer'))).not.toContain('mls_commission');
     expect(codes(await ad('Three bedrooms. Shown by Rosa Example.'))).toContain('mls_name');
     expect(codes(await ad('Three bedrooms. Offered by Sample Oak Realty LLC.'))).toContain('mls_broker');
+    m.store.saveSettings({ mlsLimit: 1024 });
+    expect(codes(await ad('a'.repeat(1024)))).not.toContain('too_long');
+    expect(codes(await ad('a'.repeat(1025)))).toContain('too_long');
     m.store.saveSettings({ mlsLimit: 20 });
     expect(codes(await ad('Three bedrooms and two baths, 3 bedrooms.'))).toContain('too_long');
     m.store.saveSettings({ mlsLimit: null, mlsBrokerInRemarks: 'required' });

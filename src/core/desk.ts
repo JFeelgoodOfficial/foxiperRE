@@ -128,7 +128,7 @@ export class Desk {
     for (const format of new Set(formats)) {
       const r = await this.model.complete('listing-copy', {
         format, address: p.address, city: p.city, status: p.listing.status, facts: facts.filter(f => format !== 'mls' || !keptOut(`${f.label}: ${f.value}`)).map(f => ({ id: f.id, fact: f.label, value: f.value })),
-        max_characters: format === 'mls' ? this.store.settings().mlsLimit ?? 1000 : undefined,
+        max_characters: format === 'mls' ? this.store.settings().mlsLimit ?? 1024 : undefined,
       }, CopySchema);
       const lines = r.sentences.map(x => ({ sentence: x.text.trim(), factIds: x.fact_ids.filter(id => facts.some(f => f.id === id)) }));
       const d = this.store.addDraft({

@@ -47,6 +47,8 @@ The app stops an MLS description that breaks one of these, and points out a plai
 
 Unlock MLS's [glossary](https://assets.unlockmls.com/pu0snv8rn9fa/5iA3bLTWKv0dL7qVUQCrJR/ec53ecf7e15ba7d12baff138c15e77ab/2020_MLS_Glossary_of_Terms.pdf) (2020, read through a search summary) also keeps entry details, seller or tenant information and member contact details out of public remarks. The current rulebook has not been read. [Unlock MLS compliance](https://www.unlockmls.com/compliance) has the current material.
 
-Still open: whether the broker supplies a CRM, the remarks character limit, and what Unlock MLS says about AI. Until that last one is answered in writing, no MLS records go into the app.
+Later the same day: the broker supplies no CRM. She has paid for Buffini's CRM in the past. Public remarks stop at 1,024 characters, with the strongest highlights in the first 550.
+
+Still open: what Unlock MLS says about AI. Until that is answered in writing, no MLS records go into the app.
 
 One of Foxiper's own tests, `test_commands.js`, fails on Fridays with or without the patch. It expects "tomorrow" to come before "Friday".
