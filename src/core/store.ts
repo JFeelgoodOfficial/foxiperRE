@@ -1,0 +1,267 @@
+import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
+import { isDay, isoDay } from './dates.ts';
+import { openDb, transaction } from './db.ts';
+import { scanSensitive } from './gate/sensitive.ts';
+import {
+  UserError, type Channel, type Contact, type Draft, type Fact, type Interaction, type Listing, type Permission,
+  type PermissionStatus, type PropertyDetail, type Proposal, type Settings, type Side, type Task,
+} from './types.ts';
+
+type Row = Record<string, any>;
+const CHANNELS: Channel[] = ['call', 'text', 'email'];
+
+export const DEFAULT_SETTINGS: Settings = {
+  agentName: '', licensedName: '', teamName: '', phone: '', email: '', website: '', brokerName: '', brokerConfirmedAt: null,
+  mlsName: '', mlsLimit: null, mlsBrokerInRemarks: 'unknown', writingSamples: [],
+  brokerAiAnswer: { text: '', date: null }, mlsAiAnswer: { text: '', date: null },
+  modelUrl: 'http://127.0.0.1:11434', modelName: '', lastOpenedDay: null,
+};
+
+/** Reads and writes. Nothing here decides whether something may be sent; that is gate/evaluate.ts. */
+export class Store {
+  db: DatabaseSync;
+  constructor(public file: string, public clock: () => Date = () => new Date()) { this.db = openDb(file); }
+  close() { this.db.close(); }
+  now() { return this.clock().toISOString(); }
+  today() { return isoDay(this.clock()); }
+  tx<T>(fn: () => T): T { return transaction(this.db, fn); }
+
+  all(sql: string, ...p: SQLInputValue[]): Row[] { return this.db.prepare(sql).all(...p) as Row[]; }
+  one(sql: string, ...p: SQLInputValue[]): Row | undefined { return this.db.prepare(sql).get(...p) as Row | undefined; }
+  run(sql: string, ...p: SQLInputValue[]) { return this.db.prepare(sql).run(...p); }
+  private insert(table: string, row: Record<string, SQLInputValue>): number {
+    const k = Object.keys(row);
+    return Number(this.run(`INSERT INTO ${table} (${k.join(',')}) VALUES (${k.map(() => '?').join(',')})`, ...Object.values(row)).lastInsertRowid);
+  }
+  /** `cols` maps the fields a caller may change to their columns. Anything else in the patch is ignored. */
+  private patch(table: string, id: number, patch: Row, cols: Record<string, string>) {
+    const k = Object.keys(patch).filter(x => cols[x] && patch[x] !== undefined);
+    if (!k.length) return;
+    const val = (v: any): SQLInputValue => typeof v === 'boolean' ? +v : v !== null && typeof v === 'object' ? JSON.stringify(v) : v;
+    this.run(`UPDATE ${table} SET ${k.map(x => `${cols[x]} = ?`).join(', ')} WHERE id = ?`, ...k.map(x => val(patch[x])), id);
+  }
+
+  /** Refuses text that states something about a person this app must never keep. */
+  guard(...texts: (string | null | undefined)[]) {
+    const hits = texts.flatMap(t => t ? scanSensitive(t) : []);
+    if (hits.length) throw new UserError(`I can’t keep ${[...new Set(hits.map(h => h.what))].join(' or ')}. Take out "${hits[0]!.quote}" and save again.`, 'sensitive');
+  }
+  private day(v: string | null | undefined, what: string) {
+    if (v && !isDay(v)) throw new UserError(`${what} isn’t a real date.`);
+    return v || null;
+  }
+
+  // ---- settings
+  settings(): Settings {
+    const saved = Object.fromEntries(this.all('SELECT key, value FROM settings').map(r => [r.key, JSON.parse(r.value)]));
+    return { ...DEFAULT_SETTINGS, ...saved };
+  }
+  saveSettings(patch: Partial<Settings>): Settings {
+    const cur = this.settings(), next = { ...patch };
+    delete next.brokerConfirmedAt;
+    if (next.brokerName !== undefined) next.brokerName = next.brokerName.trim();
+    this.tx(() => {
+      for (const [k, v] of Object.entries(next)) if (k in DEFAULT_SETTINGS && v !== undefined) this.setting(k, v);
+      if (next.brokerName !== undefined && next.brokerName !== cur.brokerName) this.setting('brokerConfirmedAt', null);
+    });
+    return this.settings();
+  }
+  setting(key: string, value: unknown) {
+    this.run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, JSON.stringify(value));
+  }
+  confirmBroker(name: string): Settings {
+    if (!name.trim() || name.trim() !== this.settings().brokerName) throw new UserError('Save the broker’s name first, then confirm it.');
+    this.setting('brokerConfirmedAt', this.now());
+    return this.settings();
+  }
+
+  // ---- contacts
+  private contact(r: Row, perms: Row[]): Contact {
+    const permissions = Object.fromEntries(CHANNELS.map(ch => {
+      const p = perms.find(x => x.contact_id === r.id && x.channel === ch);
+      return [ch, { channel: ch, status: p?.status ?? 'unknown', obtainedAt: p?.obtained_at ?? null, source: p?.source ?? null } satisfies Permission];
+    })) as Record<Channel, Permission>;
+    return {
+      id: r.id, name: r.name, role: r.role, phone: r.phone, email: r.email, source: r.source, buyerStage: r.buyer_stage, sellerStage: r.seller_stage,
+      nextStep: r.next_step, nextStepDue: r.next_step_due, lastContact: r.last_contact, optedOut: !!r.opted_out, doNotContact: !!r.do_not_contact,
+      createdAt: r.created_at, permissions,
+    };
+  }
+  contacts(): Contact[] {
+    const perms = this.all('SELECT * FROM permissions');
+    return this.all('SELECT * FROM contacts ORDER BY name COLLATE NOCASE').map(r => this.contact(r, perms));
+  }
+  getContact(id: number): Contact {
+    const r = this.one('SELECT * FROM contacts WHERE id = ?', id);
+    if (!r) throw new UserError('That person isn’t in People any more.', 'not_found');
+    return this.contact(r, this.all('SELECT * FROM permissions WHERE contact_id = ?', id));
+  }
+  addContact(c: Partial<Contact> & { name: string }): Contact {
+    if (!c.name?.trim()) throw new UserError('Add a name first.');
+    this.guard(c.name, c.nextStep, c.source, c.buyerStage, c.sellerStage);
+    const id = this.insert('contacts', {
+      name: c.name.trim(), role: c.role ?? 'other', phone: c.phone?.trim() ?? '', email: c.email?.trim() ?? '', source: c.source ?? '',
+      buyer_stage: c.buyerStage ?? '', seller_stage: c.sellerStage ?? '', next_step: c.nextStep ?? '', next_step_due: this.day(c.nextStepDue, 'The next step date'),
+      last_contact: this.day(c.lastContact, 'The last contact date'), created_at: this.now(),
+    });
+    return this.getContact(id);
+  }
+  updateContact(id: number, p: Partial<Contact>): Contact {
+    if (p.name !== undefined && !p.name.trim()) throw new UserError('A name can’t be blank.');
+    this.guard(p.name, p.nextStep, p.source, p.buyerStage, p.sellerStage);
+    if (p.nextStepDue !== undefined) p = { ...p, nextStepDue: this.day(p.nextStepDue, 'The next step date') };
+    this.patch('contacts', id, p, {
+      name: 'name', role: 'role', phone: 'phone', email: 'email', source: 'source', buyerStage: 'buyer_stage', sellerStage: 'seller_stage',
+      nextStep: 'next_step', nextStepDue: 'next_step_due',
+    });
+    return this.getContact(id);
+  }
+  deleteContact(id: number) { this.run('DELETE FROM contacts WHERE id = ?', id); }
+
+  setPermission(id: number, channel: Channel, status: PermissionStatus, obtainedAt: string | null, source: string | null): Contact {
+    if (!CHANNELS.includes(channel) || !['unknown', 'yes', 'no'].includes(status)) throw new UserError('That isn’t a permission I know.');
+    if (status === 'yes' && (!isDay(obtainedAt) || !source?.trim())) throw new UserError('Record the date and how they agreed.');
+    if (status === 'yes' && obtainedAt! > this.today()) throw new UserError('That date is in the future.');
+    this.getContact(id);
+    this.tx(() => {
+      this.run(`INSERT INTO permissions (contact_id, channel, status, obtained_at, source) VALUES (?,?,?,?,?)
+        ON CONFLICT(contact_id, channel) DO UPDATE SET status=excluded.status, obtained_at=excluded.obtained_at, source=excluded.source`,
+        id, channel, status, obtainedAt, source?.trim() || null);
+      this.logPermission(id, channel, status, obtainedAt, source);
+    });
+    return this.getContact(id);
+  }
+  setContactLimits(id: number, limits: { optedOut?: boolean; doNotContact?: boolean }): Contact {
+    this.tx(() => {
+      this.patch('contacts', id, limits, { optedOut: 'opted_out', doNotContact: 'do_not_contact' });
+      for (const [k, v] of Object.entries(limits)) this.logPermission(id, k, v ? 'on' : 'off', null, null);
+    });
+    return this.getContact(id);
+  }
+  private logPermission(id: number, what: string, value: string, obtainedAt: string | null, source: string | null) {
+    this.insert('permission_log', { contact_id: id, what, value, obtained_at: obtainedAt, source, at: this.now() });
+  }
+  permissionLog(id: number) { return this.all('SELECT what, value, obtained_at AS obtainedAt, source, at FROM permission_log WHERE contact_id = ? ORDER BY id DESC', id); }
+
+  // ---- conversations
+  interactions(contactId: number): Interaction[] {
+    return this.all('SELECT * FROM interactions WHERE contact_id = ? ORDER BY happened_at DESC, id DESC', contactId).map(r => ({
+      id: r.id, contactId: r.contact_id, side: r.side, kind: r.kind, happenedAt: r.happened_at, rawNote: r.raw_note, summary: r.summary, stated: JSON.parse(r.stated),
+    }));
+  }
+  addInteraction(i: Omit<Interaction, 'id' | 'happenedAt'> & { happenedAt?: string }): number {
+    this.guard(i.rawNote, i.summary, ...i.stated);
+    const day = this.day(i.happenedAt, 'The conversation date') ?? this.today();
+    return this.tx(() => {
+      const id = this.insert('interactions', { contact_id: i.contactId, side: i.side, kind: i.kind, happened_at: day, raw_note: i.rawNote, summary: i.summary, stated: JSON.stringify(i.stated) });
+      if (i.kind !== 'note') this.run('UPDATE contacts SET last_contact = ? WHERE id = ? AND (last_contact IS NULL OR last_contact < ?)', day, i.contactId, day);
+      return id;
+    });
+  }
+
+  // ---- tasks
+  tasks(where = 't.done_at IS NULL', ...p: SQLInputValue[]): Task[] {
+    return this.all(`SELECT t.*, c.name AS contact_name FROM tasks t LEFT JOIN contacts c ON c.id = t.contact_id WHERE ${where} ORDER BY t.due IS NULL, t.due, t.id`, ...p).map(r => ({
+      id: r.id, title: r.title, due: r.due, kind: r.kind, contactId: r.contact_id, contactName: r.contact_name, propertyId: r.property_id, side: r.side, doneAt: r.done_at, createdAt: r.created_at,
+    }));
+  }
+  addTask(t: { title: string; due?: string | null; kind?: Task['kind']; contactId?: number | null; propertyId?: number | null; side?: Side | null }): number {
+    if (!t.title?.trim()) throw new UserError('Give the task a few words.');
+    this.guard(t.title);
+    return this.insert('tasks', { title: t.title.trim(), due: this.day(t.due, 'The due date'), kind: t.kind ?? 'todo', contact_id: t.contactId ?? null, property_id: t.propertyId ?? null, side: t.side ?? null, created_at: this.now() });
+  }
+  updateTask(id: number, p: { title?: string; due?: string | null; done?: boolean }) {
+    if (p.title !== undefined) this.guard(p.title);
+    if (p.due) this.day(p.due, 'The due date');
+    this.patch('tasks', id, p, { title: 'title', due: 'due' });
+    if (p.done !== undefined) this.run('UPDATE tasks SET done_at = ? WHERE id = ?', p.done ? this.now() : null, id);
+  }
+  deleteTask(id: number) { this.run('DELETE FROM tasks WHERE id = ?', id); }
+
+  // ---- properties
+  properties(): PropertyDetail[] { return this.all('SELECT id FROM properties ORDER BY id DESC').map(r => this.getProperty(r.id)); }
+  getProperty(id: number): PropertyDetail {
+    const r = this.one('SELECT * FROM properties WHERE id = ?', id), l = this.one('SELECT * FROM listings WHERE property_id = ?', id);
+    if (!r || !l) throw new UserError('That property isn’t in Listings any more.', 'not_found');
+    return {
+      id: r.id, address: r.address, city: r.city, zip: r.zip, createdAt: r.created_at,
+      facts: this.all('SELECT * FROM facts WHERE property_id = ? ORDER BY id', id).map(f => ({ id: f.id, propertyId: id, key: f.key, label: f.label, value: f.value, source: f.source, verified: !!f.verified })),
+      listing: { id: l.id, propertyId: id, status: l.status, otherBroker: l.other_broker, otherBrokerPermission: !!l.other_broker_permission, agreementEnd: l.agreement_end, closingDate: l.closing_date },
+    };
+  }
+  addProperty(p: { address: string; city?: string; zip?: string }): PropertyDetail {
+    if (!p.address?.trim()) throw new UserError('Add the address first.');
+    const id = this.tx(() => {
+      const pid = this.insert('properties', { address: p.address.trim(), city: p.city?.trim() ?? '', zip: p.zip?.trim() ?? '', created_at: this.now() });
+      this.insert('listings', { property_id: pid });
+      return pid;
+    });
+    return this.getProperty(id);
+  }
+  deleteProperty(id: number) { this.run('DELETE FROM properties WHERE id = ?', id); }
+  saveFact(f: Omit<Fact, 'id'> & { id?: number }): PropertyDetail {
+    if (!f.label?.trim() || !f.value?.trim()) throw new UserError('A fact needs a name and a value.');
+    const key = f.key || f.label.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+    if (f.id) {
+      const old = this.one('SELECT label, value FROM facts WHERE id = ?', f.id);
+      // Changing what a fact says means it has to be checked again.
+      const verified = old && (old.value !== f.value.trim() || old.label !== f.label.trim()) ? false : f.verified;
+      this.patch('facts', f.id, { label: f.label.trim(), value: f.value.trim(), source: f.source, verified }, { label: 'label', value: 'value', source: 'source', verified: 'verified' });
+    } else this.insert('facts', { property_id: f.propertyId, key, label: f.label.trim(), value: f.value.trim(), source: f.source, verified: +!!f.verified });
+    return this.getProperty(f.propertyId);
+  }
+  deleteFact(id: number) { this.run('DELETE FROM facts WHERE id = ?', id); }
+  updateListing(propertyId: number, p: Partial<Listing>): PropertyDetail {
+    this.day(p.agreementEnd, 'The agreement end date'); this.day(p.closingDate, 'The closing date');
+    this.patch('listings', this.getProperty(propertyId).listing.id, p, {
+      status: 'status', otherBroker: 'other_broker', otherBrokerPermission: 'other_broker_permission', agreementEnd: 'agreement_end', closingDate: 'closing_date',
+    });
+    return this.getProperty(propertyId);
+  }
+
+  // ---- drafts
+  private draft(r: Row): Draft {
+    return {
+      id: r.id, type: r.type, purpose: r.purpose, contactId: r.contact_id, propertyId: r.property_id, subject: r.subject, body: r.body,
+      citations: JSON.parse(r.citations), confirmed: JSON.parse(r.confirmed), review: r.review ? JSON.parse(r.review) : null, skill: r.skill, skillVersion: r.skill_version,
+      status: r.status, approvedBy: r.approved_by, approvedAt: r.approved_at, approvedHash: r.approved_hash, usedAt: r.used_at, createdAt: r.created_at, updatedAt: r.updated_at,
+    };
+  }
+  drafts(filter: { contactId?: number; propertyId?: number } = {}): Draft[] {
+    const [w, p] = filter.contactId ? ['WHERE contact_id = ?', [filter.contactId]] : filter.propertyId ? ['WHERE property_id = ?', [filter.propertyId]] : ['', []];
+    return this.all(`SELECT * FROM drafts ${w} ORDER BY id DESC`, ...p).map(r => this.draft(r));
+  }
+  getDraft(id: number): Draft {
+    const r = this.one('SELECT * FROM drafts WHERE id = ?', id);
+    if (!r) throw new UserError('That draft is gone.', 'not_found');
+    return this.draft(r);
+  }
+  addDraft(d: Pick<Draft, 'type' | 'purpose' | 'contactId' | 'propertyId' | 'subject' | 'body'> & Partial<Pick<Draft, 'citations' | 'skill' | 'skillVersion'>>): Draft {
+    const at = this.now();
+    return this.getDraft(this.insert('drafts', {
+      type: d.type, purpose: d.purpose, contact_id: d.contactId, property_id: d.propertyId, subject: d.subject, body: d.body, citations: JSON.stringify(d.citations ?? []),
+      skill: d.skill ?? '', skill_version: d.skillVersion ?? '', created_at: at, updated_at: at,
+    }));
+  }
+  /** Any change to what a draft says or who it is for takes the approval away. */
+  updateDraft(id: number, p: Partial<Pick<Draft, 'subject' | 'body' | 'purpose' | 'confirmed'>>): Draft {
+    const d = this.getDraft(id);
+    const changed = (['subject', 'body', 'purpose'] as const).some(k => p[k] !== undefined && p[k] !== d[k]) || (p.confirmed && JSON.stringify(p.confirmed) !== JSON.stringify(d.confirmed));
+    if (!changed) return d;
+    this.tx(() => {
+      this.patch('drafts', id, { ...p, updatedAt: this.now() }, { subject: 'subject', body: 'body', purpose: 'purpose', confirmed: 'confirmed', updatedAt: 'updated_at' });
+      this.unapprove(id);
+    });
+    return this.getDraft(id);
+  }
+  unapprove(id: number) { this.run(`UPDATE drafts SET status = 'draft', approved_by = NULL, approved_at = NULL, approved_hash = NULL WHERE id = ?`, id); }
+  approve(id: number, by: string, hash: string) { this.run(`UPDATE drafts SET status = 'approved', approved_by = ?, approved_at = ?, approved_hash = ? WHERE id = ?`, by, this.now(), hash, id); }
+  setReview(id: number, review: Draft['review']) { this.run('UPDATE drafts SET review = ? WHERE id = ?', JSON.stringify(review), id); }
+  markUsed(id: number) { this.run('UPDATE drafts SET used_at = ? WHERE id = ?', this.now(), id); }
+  deleteDraft(id: number) { this.run('DELETE FROM drafts WHERE id = ?', id); }
+
+  // ---- proposals waiting for her
+  proposals(): Proposal[] { return this.all('SELECT * FROM proposals ORDER BY id').map(r => ({ ...JSON.parse(r.data), id: r.id })); }
+  addProposal(p: Proposal): Proposal { return { ...p, id: this.insert('proposals', { data: JSON.stringify(p), created_at: this.now() }) }; }
+  deleteProposal(id: number) { this.run('DELETE FROM proposals WHERE id = ?', id); }
+}
