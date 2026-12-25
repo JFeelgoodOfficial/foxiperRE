@@ -1,18 +1,19 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { isDay, isoDay } from './dates.ts';
 import { openDb, transaction } from './db.ts';
+import { fairHousing } from './gate/fairhousing.ts';
 import { scanSensitive } from './gate/sensitive.ts';
 import {
-  UserError, type Channel, type Contact, type Draft, type Fact, type Interaction, type Listing, type Permission,
-  type PermissionStatus, type PropertyDetail, type Proposal, type Settings, type Side, type Task,
+  UserError, type Channel, type Contact, type Draft, type Fact, type Group, type Interaction, type Listing, type Permission,
+  type PermissionStatus, type PropertyDetail, type Proposal, type Recipients, type Settings, type Side, type Task, type Touch, TOUCHES,
 } from './types.ts';
 
 type Row = Record<string, any>;
 const CHANNELS: Channel[] = ['call', 'text', 'email'];
 
 export const DEFAULT_SETTINGS: Settings = {
-  agentName: '', licensedName: '', teamName: '', phone: '', email: '', website: '', brokerName: '', brokerConfirmedAt: null,
-  mlsName: '', mlsLimit: null, mlsBrokerInRemarks: 'unknown', writingSamples: [],
+  agentName: '', licensedName: '', teamName: '', phone: '', email: '', website: '', mailAddress: '', weeklyReach: 5, brokerName: '', brokerConfirmedAt: null,
+  mlsName: '', mlsLimit: 1024, mlsBrokerInRemarks: 'forbidden', writingSamples: [],
   brokerAiAnswer: { text: '', date: null }, mlsAiAnswer: { text: '', date: null },
   modelUrl: 'http://127.0.0.1:11434', modelName: '', lastOpenedDay: null,
 };
@@ -82,7 +83,7 @@ export class Store {
       return [ch, { channel: ch, status: p?.status ?? 'unknown', obtainedAt: p?.obtained_at ?? null, source: p?.source ?? null } satisfies Permission];
     })) as Record<Channel, Permission>;
     return {
-      id: r.id, name: r.name, role: r.role, phone: r.phone, email: r.email, source: r.source, buyerStage: r.buyer_stage, sellerStage: r.seller_stage,
+      id: r.id, name: r.name, role: r.role, phone: r.phone, email: r.email, address: r.address, source: r.source, buyerStage: r.buyer_stage, sellerStage: r.seller_stage,
       nextStep: r.next_step, nextStepDue: r.next_step_due, lastContact: r.last_contact, optedOut: !!r.opted_out, doNotContact: !!r.do_not_contact,
       createdAt: r.created_at, permissions,
     };
@@ -100,7 +101,7 @@ export class Store {
     if (!c.name?.trim()) throw new UserError('Add a name first.');
     this.guard(c.name, c.nextStep, c.source, c.buyerStage, c.sellerStage);
     const id = this.insert('contacts', {
-      name: c.name.trim(), role: c.role ?? 'other', phone: c.phone?.trim() ?? '', email: c.email?.trim() ?? '', source: c.source ?? '',
+      name: c.name.trim(), role: c.role ?? 'other', phone: c.phone?.trim() ?? '', email: c.email?.trim() ?? '', address: c.address?.trim() ?? '', source: c.source ?? '',
       buyer_stage: c.buyerStage ?? '', seller_stage: c.sellerStage ?? '', next_step: c.nextStep ?? '', next_step_due: this.day(c.nextStepDue, 'The next step date'),
       last_contact: this.day(c.lastContact, 'The last contact date'), created_at: this.now(),
     });
@@ -111,7 +112,7 @@ export class Store {
     this.guard(p.name, p.nextStep, p.source, p.buyerStage, p.sellerStage);
     if (p.nextStepDue !== undefined) p = { ...p, nextStepDue: this.day(p.nextStepDue, 'The next step date') };
     this.patch('contacts', id, p, {
-      name: 'name', role: 'role', phone: 'phone', email: 'email', source: 'source', buyerStage: 'buyer_stage', sellerStage: 'seller_stage',
+      name: 'name', role: 'role', phone: 'phone', email: 'email', address: 'address', source: 'source', buyerStage: 'buyer_stage', sellerStage: 'seller_stage',
       nextStep: 'next_step', nextStepDue: 'next_step_due',
     });
     return this.getContact(id);
@@ -146,17 +147,79 @@ export class Store {
   // ---- conversations
   interactions(contactId: number): Interaction[] {
     return this.all('SELECT * FROM interactions WHERE contact_id = ? ORDER BY happened_at DESC, id DESC', contactId).map(r => ({
-      id: r.id, contactId: r.contact_id, side: r.side, kind: r.kind, happenedAt: r.happened_at, rawNote: r.raw_note, summary: r.summary, stated: JSON.parse(r.stated),
+      id: r.id, contactId: r.contact_id, side: r.side, kind: r.kind, happenedAt: r.happened_at, rawNote: r.raw_note, summary: r.summary, stated: JSON.parse(r.stated), toGroup: !!r.to_group,
     }));
   }
-  addInteraction(i: Omit<Interaction, 'id' | 'happenedAt'> & { happenedAt?: string }): number {
+  addInteraction(i: Omit<Interaction, 'id' | 'happenedAt' | 'toGroup'> & { happenedAt?: string; toGroup?: boolean }): number {
     this.guard(i.rawNote, i.summary, ...i.stated);
     const day = this.day(i.happenedAt, 'The conversation date') ?? this.today();
     return this.tx(() => {
-      const id = this.insert('interactions', { contact_id: i.contactId, side: i.side, kind: i.kind, happened_at: day, raw_note: i.rawNote, summary: i.summary, stated: JSON.stringify(i.stated) });
-      if (i.kind !== 'note') this.run('UPDATE contacts SET last_contact = ? WHERE id = ? AND (last_contact IS NULL OR last_contact < ?)', day, i.contactId, day);
+      const id = this.insert('interactions', { contact_id: i.contactId, side: i.side, kind: i.kind, happened_at: day, raw_note: i.rawNote, summary: i.summary, stated: JSON.stringify(i.stated), to_group: +!!i.toGroup });
+      if (i.kind !== 'note' && !i.toGroup) this.run('UPDATE contacts SET last_contact = ? WHERE id = ? AND (last_contact IS NULL OR last_contact < ?)', day, i.contactId, day);
       return id;
     });
+  }
+
+  /** One press instead of a note. `before` lets her take a wrong press back. */
+  logTouch(contactId: number, kind: Touch, day?: string | null): { id: number; before: string | null } {
+    if (!TOUCHES.includes(kind)) throw new UserError('That isn’t something I can log.');
+    if (day && day > this.today()) throw new UserError('That date is in the future.');
+    const before = this.getContact(contactId).lastContact;
+    return { id: this.addInteraction({ contactId, side: null, kind, rawNote: '', summary: '', stated: [], happenedAt: day ?? undefined }), before };
+  }
+  undoTouch(id: number, before: string | null) {
+    const i = this.one(`SELECT contact_id FROM interactions WHERE id = ? AND raw_note = '' AND summary = ''`, id);
+    if (!i) return;
+    this.tx(() => { this.run('DELETE FROM interactions WHERE id = ?', id); this.run('UPDATE contacts SET last_contact = ? WHERE id = ?', this.day(before, 'The last contact date'), i.contact_id); });
+  }
+  /** People she was personally in touch with since a day. Group emails don't count. */
+  reachedSince(day: string): Set<number> {
+    return new Set(this.all(`SELECT DISTINCT contact_id AS id FROM interactions WHERE happened_at >= ? AND kind <> 'note' AND to_group = 0`, day).map(r => r.id));
+  }
+
+  // ---- groups
+  groups(): Group[] {
+    return this.all('SELECT g.*, (SELECT count(*) FROM group_members m WHERE m.group_id = g.id) AS n FROM groups g ORDER BY g.name COLLATE NOCASE').map(r => ({ id: r.id, name: r.name, everyDays: r.every_days, members: r.n }));
+  }
+  getGroup(id: number): Group {
+    const g = this.groups().find(x => x.id === id);
+    if (!g) throw new UserError('That group is gone.', 'not_found');
+    return g;
+  }
+  saveGroup(g: { id?: number; name: string; everyDays?: number | null }): Group {
+    const name = g.name?.trim();
+    if (!name) throw new UserError('Give the group a name.');
+    this.guard(name);
+    // A list of people sorted by who they are is a fair-housing problem before a word is written to them.
+    if (fairHousing(name).blocks.length) throw new UserError('Name the group for what they did or asked for, such as "Renters" or "Buyers in Round Rock", not for what kind of people they are.', 'fair_housing');
+    if (this.groups().some(x => x.id !== g.id && x.name.toLowerCase() === name.toLowerCase())) throw new UserError(`You already have a group called ${name}.`);
+    const every = g.everyDays === undefined ? 90 : g.everyDays;
+    if (every !== null && !(Number.isInteger(every) && every >= 7 && every <= 730)) throw new UserError('Pick somewhere between a week and two years.');
+    if (!g.id) return this.getGroup(this.insert('groups', { name, every_days: every, created_at: this.now() }));
+    this.patch('groups', g.id, { name, everyDays: g.everyDays }, { name: 'name', everyDays: 'every_days' });
+    return this.getGroup(g.id);
+  }
+  deleteGroup(id: number) { this.run('DELETE FROM groups WHERE id = ?', id); }
+  setMember(groupId: number, contactId: number, on: boolean) {
+    this.getGroup(groupId); this.getContact(contactId);
+    this.run(on ? 'INSERT OR IGNORE INTO group_members (group_id, contact_id) VALUES (?, ?)' : 'DELETE FROM group_members WHERE group_id = ? AND contact_id = ?', groupId, contactId);
+  }
+  memberIds(groupId: number): number[] { return this.all('SELECT contact_id AS id FROM group_members WHERE group_id = ?', groupId).map(r => r.id); }
+  groupsOf(contactId: number): number[] { return this.all('SELECT group_id AS id FROM group_members WHERE contact_id = ?', contactId).map(r => r.id); }
+  /** How often she wants to be in touch with each person: the shortest gap among their groups. */
+  rhythms(): Map<number, number> {
+    return new Map(this.all('SELECT m.contact_id AS id, min(g.every_days) AS n FROM group_members m JOIN groups g ON g.id = m.group_id WHERE g.every_days IS NOT NULL GROUP BY m.contact_id').map(r => [r.id, r.n]));
+  }
+  /** Who a group email may go to today, and why anyone is left out. */
+  recipients(groupId: number): Recipients {
+    const ids = new Set(this.memberIds(groupId)), out: Recipients = { to: [], out: [] };
+    for (const c of this.contacts()) {
+      if (!ids.has(c.id)) continue;
+      const p = c.permissions.email.status, valid = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(c.email);
+      const why = c.optedOut || c.doNotContact ? 'opted_out' : p === 'no' ? 'refused' : !valid ? 'no_email' : p !== 'yes' ? 'permission' : null;
+      if (why) out.out.push({ id: c.id, name: c.name, why }); else if (!out.to.some(t => t.email.toLowerCase() === c.email.toLowerCase())) out.to.push({ id: c.id, name: c.name, email: c.email });
+    }
+    return out;
   }
 
   // ---- tasks
@@ -222,13 +285,13 @@ export class Store {
   // ---- drafts
   private draft(r: Row): Draft {
     return {
-      id: r.id, type: r.type, purpose: r.purpose, contactId: r.contact_id, propertyId: r.property_id, subject: r.subject, body: r.body,
+      id: r.id, type: r.type, purpose: r.purpose, contactId: r.contact_id, propertyId: r.property_id, groupId: r.group_id, subject: r.subject, body: r.body,
       citations: JSON.parse(r.citations), confirmed: JSON.parse(r.confirmed), review: r.review ? JSON.parse(r.review) : null, skill: r.skill, skillVersion: r.skill_version,
-      status: r.status, approvedBy: r.approved_by, approvedAt: r.approved_at, approvedHash: r.approved_hash, usedAt: r.used_at, createdAt: r.created_at, updatedAt: r.updated_at,
+      status: r.status, approvedBy: r.approved_by, approvedAt: r.approved_at, approvedHash: r.approved_hash, usedAt: r.used_at, sentAt: r.sent_at, createdAt: r.created_at, updatedAt: r.updated_at,
     };
   }
-  drafts(filter: { contactId?: number; propertyId?: number } = {}): Draft[] {
-    const [w, p] = filter.contactId ? ['WHERE contact_id = ?', [filter.contactId]] : filter.propertyId ? ['WHERE property_id = ?', [filter.propertyId]] : ['', []];
+  drafts(filter: { contactId?: number; propertyId?: number; groupId?: number } = {}): Draft[] {
+    const [w, p] = filter.contactId ? ['WHERE contact_id = ?', [filter.contactId]] : filter.propertyId ? ['WHERE property_id = ?', [filter.propertyId]] : filter.groupId ? ['WHERE group_id = ?', [filter.groupId]] : ['', []];
     return this.all(`SELECT * FROM drafts ${w} ORDER BY id DESC`, ...p).map(r => this.draft(r));
   }
   getDraft(id: number): Draft {
@@ -236,10 +299,10 @@ export class Store {
     if (!r) throw new UserError('That draft is gone.', 'not_found');
     return this.draft(r);
   }
-  addDraft(d: Pick<Draft, 'type' | 'purpose' | 'contactId' | 'propertyId' | 'subject' | 'body'> & Partial<Pick<Draft, 'citations' | 'skill' | 'skillVersion'>>): Draft {
+  addDraft(d: Pick<Draft, 'type' | 'purpose' | 'contactId' | 'propertyId' | 'subject' | 'body'> & Partial<Pick<Draft, 'groupId' | 'citations' | 'skill' | 'skillVersion'>>): Draft {
     const at = this.now();
     return this.getDraft(this.insert('drafts', {
-      type: d.type, purpose: d.purpose, contact_id: d.contactId, property_id: d.propertyId, subject: d.subject, body: d.body, citations: JSON.stringify(d.citations ?? []),
+      type: d.type, purpose: d.purpose, contact_id: d.contactId, property_id: d.propertyId, group_id: d.groupId ?? null, subject: d.subject, body: d.body, citations: JSON.stringify(d.citations ?? []),
       skill: d.skill ?? '', skill_version: d.skillVersion ?? '', created_at: at, updated_at: at,
     }));
   }
@@ -254,10 +317,11 @@ export class Store {
     });
     return this.getDraft(id);
   }
-  unapprove(id: number) { this.run(`UPDATE drafts SET status = 'draft', approved_by = NULL, approved_at = NULL, approved_hash = NULL WHERE id = ?`, id); }
+  unapprove(id: number) { this.run(`UPDATE drafts SET status = 'draft', approved_by = NULL, approved_at = NULL, approved_hash = NULL, used_at = NULL, sent_at = NULL WHERE id = ?`, id); }
   approve(id: number, by: string, hash: string) { this.run(`UPDATE drafts SET status = 'approved', approved_by = ?, approved_at = ?, approved_hash = ? WHERE id = ?`, by, this.now(), hash, id); }
   setReview(id: number, review: Draft['review']) { this.run('UPDATE drafts SET review = ? WHERE id = ?', JSON.stringify(review), id); }
   markUsed(id: number) { this.run('UPDATE drafts SET used_at = ? WHERE id = ?', this.now(), id); }
+  markSent(id: number) { this.run('UPDATE drafts SET sent_at = ? WHERE id = ?', this.now(), id); }
   deleteDraft(id: number) { this.run('DELETE FROM drafts WHERE id = ?', id); }
 
   // ---- proposals waiting for her

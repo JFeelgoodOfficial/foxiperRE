@@ -7,7 +7,7 @@ export function loadSample(s: Store) {
   if (s.contacts().length || s.properties().length) throw new UserError('Sample data only goes into an empty app.');
   const d = (n: number) => addDays(s.today(), n);
   s.tx(() => {
-    s.saveSettings({ agentName: 'Rosa', licensedName: 'Rosa Example', brokerName: 'Sample Oak Realty LLC', phone: '512-555-0142', email: 'rosa@example.com', mlsLimit: 1000 });
+    s.saveSettings({ agentName: 'Rosa', licensedName: 'Rosa Example', brokerName: 'Sample Oak Realty LLC', phone: '512-555-0142', email: 'rosa@example.com', mailAddress: 'PO Box 100, Round Rock, TX 78664', mlsLimit: 1024 });
     s.confirmBroker('Sample Oak Realty LLC');
     const elena = s.addContact({ name: 'Elena Garcia', role: 'buyer', phone: '512-555-0118', email: 'elena@example.com', source: 'Open house', buyerStage: 'Touring homes' });
     const theo = s.addContact({ name: 'Theo Okafor', role: 'both', phone: '512-555-0163', email: 'theo@example.com', source: 'Referral', buyerStage: 'Waiting to sell first', sellerStage: 'Preparing to list' });
@@ -18,6 +18,11 @@ export function loadSample(s: Store) {
     s.setPermission(june.id, 'text', 'no', d(-41), 'Prefers calls');
     s.addInteraction({ contactId: elena.id, side: 'buyer', kind: 'showing', happenedAt: d(-2), rawNote: 'Showed 412 Maple. Liked the yard, worried about the roof. Told her I would find out how old it is.', summary: 'Toured 412 Maple St. Liked the yard and asked about the age of the roof.', stated: ['Liked the yard', 'Worried about the roof'] });
     s.addInteraction({ contactId: theo.id, side: 'seller', kind: 'call', happenedAt: d(-5), rawNote: 'Wants to list in spring after painting.', summary: 'Plans to list in spring, after painting.', stated: ['Wants to paint before listing'] });
+    const ben = s.addContact({ name: 'Ben Whitlock', phone: '512-555-0190', email: 'ben@example.com', address: '88 Sample Ct, Round Rock, TX 78664', source: 'Past client', lastContact: d(-120) });
+    s.setPermission(ben.id, 'email', 'yes', d(-300), 'Said yes at closing');
+    const home = s.saveGroup({ name: 'Homeowners' }), rent = s.saveGroup({ name: 'Renters', everyDays: 180 });
+    for (const c of [ben, june, theo]) s.setMember(home.id, c.id, true);
+    s.setMember(rent.id, s.addContact({ name: 'Priya Nair', email: 'priya@example.com', source: 'Helped her find a rental', lastContact: d(-200) }).id, true);
     s.addTask({ title: 'Send Elena the roof age and repair history', due: d(0), kind: 'promise', contactId: elena.id, side: 'buyer' });
     s.addTask({ title: 'Painter’s quote due back', due: d(3), kind: 'deadline', contactId: theo.id, side: 'seller' });
     s.addTask({ title: 'Order sign for Maple St', due: d(1) });

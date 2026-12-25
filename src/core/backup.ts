@@ -79,13 +79,13 @@ export async function restore(store: Store, dir: string, name: string): Promise<
 export function exportCsv(store: Store, dir: string): string[] {
   mkdirSync(dir, { recursive: true });
   const tables: Record<string, string> = {
-    contacts: `SELECT c.id, c.name, c.role, c.phone, c.email, c.source, c.buyer_stage, c.seller_stage, c.next_step, c.next_step_due, c.last_contact,
+    contacts: `SELECT c.id, c.name, c.role, c.phone, c.email, c.address, (SELECT group_concat(g.name, '; ') FROM group_members m JOIN groups g ON g.id=m.group_id WHERE m.contact_id=c.id) AS groups, c.source, c.buyer_stage, c.seller_stage, c.next_step, c.next_step_due, c.last_contact,
       c.opted_out, c.do_not_contact, ${['call', 'text', 'email'].map(ch => `(SELECT status FROM permissions p WHERE p.contact_id=c.id AND channel='${ch}') AS ${ch}_permission,
       (SELECT obtained_at FROM permissions p WHERE p.contact_id=c.id AND channel='${ch}') AS ${ch}_date, (SELECT source FROM permissions p WHERE p.contact_id=c.id AND channel='${ch}') AS ${ch}_how`).join(', ')} FROM contacts c`,
     conversations: 'SELECT i.id, c.name AS contact, i.side, i.kind, i.happened_at, i.raw_note, i.summary, i.stated FROM interactions i JOIN contacts c ON c.id = i.contact_id',
     tasks: 'SELECT t.id, t.title, t.due, t.kind, c.name AS contact, t.side, t.done_at FROM tasks t LEFT JOIN contacts c ON c.id = t.contact_id',
     property_facts: 'SELECT p.address, p.city, p.zip, f.label, f.value, f.source, f.verified FROM properties p LEFT JOIN facts f ON f.property_id = p.id',
-    drafts: 'SELECT id, type, purpose, subject, body, status, approved_by, approved_at FROM drafts',
+    drafts: 'SELECT id, type, purpose, subject, body, status, approved_by, approved_at, sent_at FROM drafts',
   };
   return Object.entries(tables).map(([name, sql]) => {
     const st = store.db.prepare(sql);

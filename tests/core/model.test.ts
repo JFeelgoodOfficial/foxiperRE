@@ -34,7 +34,7 @@ test('listing copy only ever sees verified facts', async () => {
   identity(m); const p = mapleStreet(m);
   const [d] = await m.desk.draftListing(p.id, ['mls']);
   expect(JSON.stringify(m.ollama.asked[0]!.input.facts)).not.toMatch(/2021/);
-  expect(d!.citations[0]!.factIds).toHaveLength(1); expect(d!.skillVersion).toBe('1.0.0');
+  expect(d!.citations[0]!.factIds).toHaveLength(1); expect(d!.skillVersion).toBe('1.3.0');
 });
 test('do not contact stops a draft before it is written', async () => {
   const c = m.store.addContact({ name: 'Elena Garcia' }); m.store.setContactLimits(c.id, { doNotContact: true });
@@ -44,7 +44,7 @@ test('do not contact stops a draft before it is written', async () => {
 test('skills name their source and commit, stay short, and drop what PLAN.md excluded', () => {
   for (const f of readdirSync('skills')) {
     const t = readFileSync(join('skills', f), 'utf8'), body = t.split('---').slice(2).join('---');
-    expect(t).toMatch(/@ (71da7fb|2992b83)/); expect(t).toMatch(/^changes:/m);
+    expect(t).toMatch(/@ (71da7fb|2992b83)|Written for this app/); expect(t).toMatch(/^changes:/m);
     expect(body.split(/\s+/).length).toBeLessThan(900);
     expect(body).not.toMatch(/config\.yml|knowledge-base|\bpersonas?\b|seller-intent|divorce filing|two-party/i);
   }

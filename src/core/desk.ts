@@ -1,6 +1,8 @@
 import { resolvePhrase } from './dates.ts';
-import { evaluateDraft, fullText, isAd, reviewHash, signature } from './gate/evaluate.ts';
+import { evaluateDraft, fullText, needsReview, reviewHash, signature } from './gate/evaluate.ts';
+import { checkRemarks } from './gate/remarks.ts';
 import { removeSensitive, scanSensitive } from './gate/sensitive.ts';
+import { NO } from './gate/facts.ts';
 import { normal } from './gate/text.ts';
 import type { Model } from './model/adapter.ts';
 import { CopySchema, FollowUpSchema, NoteSchema, ReviewSchema } from './model/schemas.ts';
@@ -54,7 +56,8 @@ export class Desk {
     const okay = (s: string) => !scanSensitive(s).length;
     const tasks: ProposedTask[] = r.tasks.filter(t => okay(t.title)).map(t => {
       const phrase = t.when && inNote(t.when) ? t.when : null;            // a date she didn't write is a date the model made up
-      return { title: t.title, duePhrase: phrase, due: phrase ? resolvePhrase(phrase, today) : null, kind: t.kind };
+      const title = t.title.replace(/^remind (?:me|her|us) to /i, '');
+      return { title: title.charAt(0).toUpperCase() + title.slice(1), duePhrase: phrase, due: phrase ? resolvePhrase(phrase, today) : null, kind: t.kind };
     });
     const personName = r.person_name && inNote(r.person_name) ? r.person_name.trim() : null;
     return this.withPerson({
@@ -91,14 +94,15 @@ export class Desk {
   view(d: Draft): DraftView {
     const s = this.store, contact = d.contactId ? s.getContact(d.contactId) : null, property = d.propertyId ? s.getProperty(d.propertyId) : null, settings = s.settings();
     const history = contact ? this.history(contact).map(i => `${i.date} ${i.note} ${i.summary}`).concat(s.tasks('t.contact_id = ?', contact.id).map(t => `${t.title} ${t.due ?? ''}`)).join('\n') : undefined;
+    const recipients = d.groupId ? s.recipients(d.groupId).to.length : null;
     return {
-      ...d, check: evaluateDraft(d, { settings, today: s.today(), contact, property, history }), signature: signature(d.type, settings, property),
+      ...d, groupName: d.groupId ? s.getGroup(d.groupId).name : null, recipients, check: evaluateDraft(d, { settings, today: s.today(), contact, property, history, recipients: recipients ?? undefined }), signature: signature(d.type, settings, property),
       contactName: contact?.name ?? null, address: property?.address ?? null,
     };
   }
   private history(c: Contact) { return this.store.interactions(c.id).slice(0, 6).map(i => ({ date: i.happenedAt, side: i.side, note: i.rawNote.slice(0, 900), summary: i.summary })); }
 
-  async draftFollowUp(contactId: number, goal: string, opts: { channel?: 'text' | 'email'; purpose?: Purpose; side?: Side | null } = {}): Promise<DraftView> {
+  async draftFollowUp(contactId: number, goal: string, opts: { channel?: 'text' | 'email' | 'letter'; purpose?: Purpose; side?: Side | null } = {}): Promise<DraftView> {
     const s = this.store, c = s.getContact(contactId), channel = opts.channel ?? 'email';
     if (c.doNotContact) throw new UserError(`${c.name} is marked do not contact.`, 'do_not_contact');
     const purpose = opts.purpose ?? 'marketing';
@@ -111,20 +115,33 @@ export class Desk {
       writing_samples: s.settings().writingSamples.slice(0, 2).map(x => x.slice(0, 700)),
     }, FollowUpSchema);
     return this.view(s.addDraft({
-      type: channel === 'text' ? 'follow_up_text' : 'follow_up_email', purpose, contactId, propertyId: null, subject: channel === 'text' ? '' : r.subject.trim(), body: r.body.trim(),
+      type: channel === 'text' ? 'follow_up_text' : channel === 'letter' ? 'letter' : 'follow_up_email', purpose, contactId, propertyId: null, subject: channel === 'email' ? r.subject.trim() : '', body: unsigned(r.body),
       skill: 'follow-up', skillVersion: SKILLS['follow-up'].version,
     }));
   }
 
+  /** One email for a whole group. She reads it, approves it and sends it from her own email. */
+  async draftGroup(groupId: number, topic: string): Promise<DraftView> {
+    const s = this.store, g = s.getGroup(groupId);
+    s.guard(topic);
+    const r = await this.model.complete('group-email', {
+      topic: topic.slice(0, 300), audience: g.name, month: new Date(`${s.today()}T12:00`).toLocaleDateString('en-US', { month: 'long' }),
+      writing_samples: s.settings().writingSamples.slice(0, 2).map(x => x.slice(0, 700)),
+    }, FollowUpSchema);
+    const d = s.addDraft({ type: 'group_email', purpose: 'marketing', contactId: null, propertyId: null, groupId, subject: r.subject.trim(), body: unsigned(r.body), skill: 'group-email', skillVersion: SKILLS['group-email'].version });
+    return this.review(d.id).catch(() => this.view(s.getDraft(d.id)));
+  }
+
   async draftListing(propertyId: number, formats: AdType[]): Promise<DraftView[]> {
-    const p = this.store.getProperty(propertyId), facts = p.facts.filter(f => f.verified);
+    const p = this.store.getProperty(propertyId), facts = p.facts.filter(f => f.verified && !NO.test(f.value.trim()));   // "Pool: No" is worth recording, not advertising
     if (!formats.length) throw new UserError('Pick at least one format.');
     if (facts.length < 3) throw new UserError('Mark at least three facts as verified first. I only write from those.');
+    const keptOut = (t: string) => { const r = checkRemarks(t); return r.blocks.length + r.warnings.length > 0; };   // a lockbox fact is hers to note, not the MLS description's
     const out: DraftView[] = [];
     for (const format of new Set(formats)) {
       const r = await this.model.complete('listing-copy', {
-        format, address: p.address, city: p.city, status: p.listing.status, facts: facts.map(f => ({ id: f.id, fact: f.label, value: f.value })),
-        max_characters: format === 'mls' ? this.store.settings().mlsLimit ?? 1000 : undefined,
+        format, address: p.address, city: p.city, status: p.listing.status, facts: facts.filter(f => format !== 'mls' || !keptOut(`${f.label}: ${f.value}`)).map(f => ({ id: f.id, fact: f.label, value: f.value })),
+        max_characters: format === 'mls' ? this.store.settings().mlsLimit ?? 1024 : undefined,
       }, CopySchema);
       const lines = r.sentences.map(x => ({ sentence: x.text.trim(), factIds: x.fact_ids.filter(id => facts.some(f => f.id === id)) }));
       const d = this.store.addDraft({
@@ -139,7 +156,7 @@ export class Desk {
   /** Asks the model for wording concerns. Its verdict is kept per version, so asking again can't shop for a better answer. */
   async review(id: number): Promise<DraftView> {
     const d = this.store.getDraft(id), hash = reviewHash(d);
-    if (!isAd(d.type) || d.review?.hash === hash) return this.view(d);
+    if (!needsReview(d.type) || d.review?.hash === hash) return this.view(d);
     const r = await this.model.complete('fair-housing-review', { subject: d.subject || undefined, text: d.body }, ReviewSchema);
     const status = await this.model.status();
     // She may have kept typing while the model read; a review of old words says nothing about the new ones.
@@ -160,7 +177,7 @@ export class Desk {
   }
 
   /** The only way approved words leave the app. Checks everything again, because permission may have changed since. */
-  release(id: number): { text: string; subject: string; to: string } {
+  release(id: number): { text: string; subject: string; to: string; bcc: string[] } {
     const d = this.store.getDraft(id), v = this.view(d);
     if (d.status !== 'approved' || d.approvedHash !== reviewHash(d)) throw new UserError('Approve this draft before you copy it.', 'not_approved');
     if (v.check.blocks.length) {
@@ -168,8 +185,26 @@ export class Desk {
       throw new UserError(`Something changed since you approved this: ${v.check.blocks[0]!.message}`, 'blocked');
     }
     this.store.markUsed(id);
-    return { text: fullText(d, v.signature), subject: d.subject, to: d.contactId ? this.store.getContact(d.contactId).email : '' };
+    return { text: fullText(d, v.signature), subject: d.subject, to: d.contactId ? this.store.getContact(d.contactId).email : '', bcc: d.groupId ? this.store.recipients(d.groupId).to.map(r => r.email) : [] };
+  }
+
+  /** She says it went out, so the history writes itself. The app can't see her outbox, and it doesn't guess. */
+  markSent(id: number): DraftView {
+    const s = this.store, d = s.getDraft(id);
+    if (d.status !== 'approved' || !d.usedAt || !(d.contactId || d.groupId)) throw new UserError('Copy or open the message first, then tell me it went out.');
+    if (!d.sentAt) s.tx(() => {
+      const kind = d.type === 'follow_up_text' ? 'text' as const : d.type === 'letter' ? 'letter' as const : 'email' as const;
+      const keep = (t: string) => (scanSensitive(t).length ? '' : t);   // history follows the storage rules even when a message didn't
+      const what = keep(d.subject) ? `Sent "${d.subject}"` : kind === 'letter' ? 'Sent a letter' : kind === 'text' ? 'Sent a text' : 'Sent an email';
+      const log = (contactId: number, toGroup: boolean) => s.addInteraction({ contactId, side: null, kind, rawNote: toGroup ? '' : keep(d.body), summary: what, stated: [], toGroup });
+      if (d.contactId) log(d.contactId, false); else for (const r of s.recipients(d.groupId!).to) log(r.id, true);
+      s.markSent(id);
+    });
+    return this.view(s.getDraft(id));
   }
 }
+
+/** The app signs messages itself, so a goodbye the model added would make two. */
+const unsigned = (body: string) => body.trim().replace(/\n+(?:take care|best|best regards|warm regards|warmly|regards|sincerely|cheers|thanks|thank you|talk soon|stay warm|yours)[,.!]?[ \t]*(?:\n[^\n]{0,60}){0,3}$/i, '').trim();
 
 const sideOf = (c: Contact): Side | null => (c.role === 'buyer' || c.role === 'seller' ? c.role : null);

@@ -115,3 +115,35 @@ test('with the model off, she can still work by hand', async () => {
   await expect(p.getByRole('article').getByRole('button', { name: 'Approve' })).toHaveCount(0);
   await r.close();
 });
+
+test('a group email goes to the right people and writes the history', async () => {
+  const r = await launch({ sample: true }), p = r.page;
+  await room(p, 'People'); await p.getByRole('button', { name: 'Groups', exact: true }).click();
+  await p.getByLabel('New group').fill('Young families'); await p.getByRole('button', { name: 'Make it' }).click();
+  await expect(p.getByText(/not for what kind of people they are/)).toBeVisible();
+  await p.getByRole('button', { name: /^Homeowners/ }).click();
+  await expect(p.getByText('2 people can get it.', { exact: false })).toBeVisible();
+  await p.getByLabel('What’s it about?').fill('Getting pipes ready for a freeze'); await p.getByRole('button', { name: 'Draft it' }).click();
+  const card = p.getByRole('article', { name: 'Group email' });
+  await expect(card.getByText(/Reply "stop"/)).toBeVisible();
+  await card.getByRole('button', { name: 'Approve' }).click();
+  await card.getByRole('button', { name: 'Copy addresses' }).click();
+  await expect(p.getByText('Paste them in Bcc, not To.', { exact: false })).toBeVisible();
+  expect((await clip(r)).split(', ').sort()).toEqual(['ben@example.com', 'theo@example.com']);
+  await card.getByRole('button', { name: 'Yes, log it' }).click();
+  await expect(card.getByText(/It’s in their history/)).toBeVisible();
+  await p.getByRole('button', { name: 'Everyone', exact: true }).click(); await p.getByRole('button', { name: /Ben Whitlock/ }).click();
+  await expect(p.getByText('Sent "Before the next freeze"')).toBeVisible();
+  await r.close();
+});
+
+test('one press on Today logs a visit, and undo takes it back', async () => {
+  const r = await launch({ sample: true }), p = r.page, ben = p.getByRole('button', { name: 'Ben Whitlock', exact: true });
+  await expect(ben).toBeVisible();
+  await p.getByRole('button', { name: /I reached them.*Ben Whitlock/ }).click();
+  await p.getByRole('button', { name: 'Dropped by' }).click();
+  await expect(p.getByText('Logged: dropped by, Ben Whitlock.')).toBeVisible(); await expect(ben).toHaveCount(0);
+  await p.getByRole('button', { name: 'Undo' }).click();
+  await expect(ben).toBeVisible();
+  await r.close();
+});

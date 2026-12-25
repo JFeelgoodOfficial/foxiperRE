@@ -1,10 +1,10 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { DraftView, Issue } from '../../core/types.ts';
-import { call, count, DRAFT, useAction, useApp } from '../lib.tsx';
+import { call, count, DRAFT, showDay, useAction, useApp } from '../lib.tsx';
 import { Button, Check, Field, Key, Lock } from './bits.tsx';
 
-const AD = ['mls', 'caption', 'buyer_email', 'flyer'];
-const SAVE_AFTER = 450;
+const AD = ['mls', 'caption', 'buyer_email', 'flyer', 'group_email'];
+const SAVE_AFTER = 450, LEAD = 550;   // her strongest points go in the first 550 characters of an MLS description
 
 export function DraftEditor({ draft, where }: { draft: DraftView; where?: string }) {
   const { go, say } = useApp(), { busy, run } = useAction();
@@ -39,6 +39,7 @@ export function DraftEditor({ draft, where }: { draft: DraftView; where?: string
   const ad = AD.includes(view.type), needsReview = blocks.some(b => b.code === 'review_needed');
   const others = blocks.filter(b => b.code !== 'review_needed');
   const act = (label: string, fn: () => Promise<DraftView | void>, done?: string) => run(label, async () => { await save(); const v = await fn(); if (v) setView(v); }, done);
+  const copied = async (how: 'copyDraft' | 'copyAddresses' | 'emailDraft') => { await call(how, { id: draft.id }); setView(v => ({ ...v, usedAt: v.usedAt ?? new Date().toISOString() })); };
   const find = (q: string) => { const i = body.indexOf(q); if (i < 0) return; box.current?.focus(); box.current?.setSelectionRange(i, i + q.length); };
 
   return (
@@ -47,11 +48,12 @@ export function DraftEditor({ draft, where }: { draft: DraftView; where?: string
         <div><h3>{DRAFT[view.type]}</h3>{where && <p className="hint">{where}</p>}</div>
         <span className={`state ${approved ? 'ok' : others.length ? 'bad' : 'wait'}`}>{approved ? <><Check />Approved</> : others.length ? `${count(others.length, 'thing')} to fix` : needsReview ? 'Needs the wording review' : 'Ready for you'}</span>
       </header>
-      {(view.type === 'buyer_email' || view.type === 'follow_up_email') && <Field label="Subject">{id => <input id={id} value={subject} onChange={e => setSubject(e.target.value)} maxLength={200} />}</Field>}
+      {(view.type === 'buyer_email' || view.type === 'follow_up_email' || view.type === 'group_email') && <Field label="Subject">{id => <input id={id} value={subject} onChange={e => setSubject(e.target.value)} maxLength={200} />}</Field>}
       <div className="paper-edit">
         <Marked text={body} issues={[...blocks, ...warnings]} />
         <textarea ref={box} aria-label={`${DRAFT[view.type]} text`} value={body} onChange={e => setBody(e.target.value)} spellCheck placeholder="Write it here." />
       </div>
+      {view.type === 'mls' && <p className="hint">{count(body.length, 'character')}. {body.length > LEAD ? <>The first {LEAD} end at “…{body.slice(0, LEAD).trim().split(/\s+/).slice(-5).join(' ')}”. Put the strongest highlights before that.</> : `All of it fits in the first ${LEAD}, where the strongest highlights belong.`}</p>}
       {view.signature && <p className="signature"><span className="sr">Added by the app: </span>{view.signature}</p>}
       {view.contactId !== null && (
         <Field label="What this message is" hint="Marketing needs recorded permission. Answering something they asked about doesn’t, by email.">
@@ -69,6 +71,9 @@ export function DraftEditor({ draft, where }: { draft: DraftView; where?: string
         )}
         {!others.length && !needsReview && <p className="clear">{summary}{ad && ' You still have the final say.'}</p>}
       </div>
+      {view.type === 'group_email' && approved && <p className="hint">Goes to {count(view.recipients ?? 0, 'person', 'people')}, in Bcc so nobody sees the others.</p>}
+      {approved && (view.contactId || view.groupId) && (view.sentAt ? <p className="confirmed"><Check />Sent {showDay(view.sentAt.slice(0, 10))}. It’s in their history.</p>
+        : view.usedAt ? <div className="notice row wrap"><span>Did it go out?</span><Button busy={busy === 'sent'} onClick={() => act('sent', () => call('markSent', { id: draft.id }), 'Logged.')}>Yes, log it</Button></div> : null)}
       <footer>
         {approved ? (
           <span className="approved-by"><Key turned /> Approved by {view.approvedBy}</span>
@@ -77,8 +82,9 @@ export function DraftEditor({ draft, where }: { draft: DraftView; where?: string
         ) : (
           <Button look="main" className="with-key" disabled={others.length > 0 || dirty} busy={busy === 'approve'} onClick={() => act('approve', () => call('approveDraft', { id: draft.id, body }), 'Approved. You can copy it now.')}><Key turned={false} />Approve</Button>
         )}
-        <Button disabled={!approved} busy={busy === 'copy'} onClick={() => act('copy', () => call('copyDraft', { id: draft.id }), 'Copied.')}><Lock open={approved} />Copy</Button>
-        {view.type === 'follow_up_email' && <Button disabled={!approved} busy={busy === 'mail'} onClick={() => act('mail', () => call('emailDraft', { id: draft.id }))}>Open in email</Button>}
+        <Button disabled={!approved} busy={busy === 'copy'} onClick={() => act('copy', () => copied('copyDraft'), 'Copied.')}><Lock open={approved} />Copy</Button>
+        {view.type === 'group_email' && <Button disabled={!approved} busy={busy === 'bcc'} onClick={() => act('bcc', () => copied('copyAddresses'), 'Addresses copied. Paste them in Bcc, not To.')}>Copy addresses</Button>}
+        {(view.type === 'follow_up_email' || view.type === 'group_email') && <Button disabled={!approved} busy={busy === 'mail'} onClick={() => act('mail', () => copied('emailDraft'))}>Open in email</Button>}
         <span className="spacer" />
         {removing ? <><span className="hint">Delete this draft?</span><Button look="danger" onClick={() => run('delete', async () => { saved.current = live.current; await call('deleteDraft', { id: draft.id }); })}>Delete</Button><Button look="quiet" onClick={() => setRemoving(false)}>Keep</Button></>
           : <Button look="quiet" onClick={() => setRemoving(true)}>Delete</Button>}
@@ -88,9 +94,9 @@ export function DraftEditor({ draft, where }: { draft: DraftView; where?: string
 }
 
 function Fix({ issue: i, view, find, go, confirm }: { issue: Issue; view: DraftView; find(q: string): void; go: ReturnType<typeof useApp>['go']; confirm(): void }) {
-  if (['broker_missing', 'broker_unconfirmed', 'license_name', 'mls_limit', 'mls_broker_rule', 'mls_broker'].includes(i.code)) return <Button look="quiet" onClick={() => go('settings')}>Open Settings</Button>;
+  if (['broker_missing', 'broker_unconfirmed', 'license_name', 'mail_address', 'mls_limit', 'mls_broker_rule', 'mls_broker'].includes(i.code)) return <Button look="quiet" onClick={() => go('settings')}>Open Settings</Button>;
   if (['permission_unknown', 'channel_refused', 'opted_out', 'do_not_contact'].includes(i.code)) return <Button look="quiet" onClick={() => go('people', view.contactId)}>Open {view.contactName}</Button>;
-  return <span className="fix-buttons">{i.quote && <Button look="quiet" onClick={() => find(i.quote!)}>Show me</Button>}{i.confirmable && <Button look="quiet" onClick={confirm}>No claim here</Button>}</span>;
+  return <span className="fix-buttons">{i.quote && <Button look="quiet" onClick={() => find(i.quote!)}>Show me</Button>}{i.confirmable && <Button look="quiet" onClick={confirm}>{i.code === 'number' ? 'It’s right' : 'No claim here'}</Button>}</span>;
 }
 
 /** The same text, same type, sitting behind a see-through text box, so problem words can be coloured in. */

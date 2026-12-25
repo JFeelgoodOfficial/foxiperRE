@@ -19,6 +19,7 @@ const dev = !app.isPackaged;
 const dataDir = (dev && process.env.FRE_DATA_DIR) || (process.platform === 'darwin' ? join(homedir(), 'Library', 'Application Support', NAME) : join(app.getPath('appData'), NAME));
 
 app.setName(NAME);
+for (const x of ['disable-component-update', 'disable-background-networking', 'disable-domain-reliability']) app.commandLine.appendSwitch(x);   // Chromium's own calls home
 mkdirSync(dataDir, { recursive: true, mode: 0o700 });
 app.setPath('userData', join(dataDir, 'window'));                 // Chromium's own files stay apart from hers
 
@@ -44,6 +45,7 @@ async function main() {
   app.on('before-quit', () => { quitting = true; });
   await app.whenReady();
 
+  if (process.platform !== 'darwin') { session.defaultSession.setSpellCheckerLanguages([]); session.defaultSession.setSpellCheckerEnabled(false); }   // the Mac has its own; elsewhere Chromium downloads a dictionary
   session.defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
 
@@ -81,8 +83,8 @@ async function main() {
   const api = windowApi({
     desk, model,
     copy: text => clipboard.writeText(text),
-    async email(to, subject, body) {
-      const url = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replace(/\n/g, '\r\n'))}`;
+    async email(to, subject, body, bcc = []) {
+      const url = `mailto:${encodeURIComponent(to)}?${bcc.length ? `bcc=${bcc.map(encodeURIComponent).join(',')}&` : ''}subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replace(/\n/g, '\r\n'))}`;
       await shell.openExternal(url);
     },
     listBackups: () => listBackups(backups),

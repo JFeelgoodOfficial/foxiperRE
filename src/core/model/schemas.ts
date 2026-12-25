@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const NoteSchema = z.object({
   person_name: z.string().nullable(),
   side: z.enum(['buyer', 'seller']).nullable(),
-  kind: z.enum(['call', 'showing', 'meeting', 'text', 'email', 'note']),
+  kind: z.enum(['call', 'showing', 'meeting', 'text', 'email', 'letter', 'visit', 'note']),
   summary: z.string().max(600),
   stated: z.array(z.string().max(200)).max(6),
   tasks: z.array(z.object({ title: z.string().min(2).max(140), when: z.string().max(80).nullable(), kind: z.enum(['promise', 'deadline', 'follow_up', 'todo']) })).max(8),

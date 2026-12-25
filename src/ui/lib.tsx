@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { WindowApi } from '../main/ipc.ts';
-import type { DraftType, Role, Screen, TaskKind } from '../core/types.ts';
+import type { DraftType, InteractionKind, Role, Screen, TaskKind, Touch } from '../core/types.ts';
 
 declare global {
   interface Window { fre: { call(name: string, arg?: unknown): Promise<{ value?: any; error?: string; code?: string }>; ready(): Promise<Go | null>; on(ch: 'changed' | 'go', fn: (d: any) => void): () => void; mac: boolean } }
@@ -47,7 +47,9 @@ export function useAction() {
 
 export const ROLE: Record<Role, string> = { buyer: 'Buyer', seller: 'Seller', both: 'Buyer and seller', other: 'Not set' };
 export const KIND: Record<TaskKind, string> = { promise: 'Promise', deadline: 'Their deadline', follow_up: 'Follow up', todo: 'To do' };
-export const DRAFT: Record<DraftType, string> = { mls: 'MLS description', caption: 'Social caption', buyer_email: 'Buyer email', flyer: 'Flyer text', follow_up_text: 'Text message', follow_up_email: 'Email' };
+export const DRAFT: Record<DraftType, string> = { mls: 'MLS description', caption: 'Social caption', buyer_email: 'Buyer email', flyer: 'Flyer text', follow_up_text: 'Text message', follow_up_email: 'Email', letter: 'Letter', group_email: 'Group email' };
+export const TOUCH: Record<Touch, string> = { call: 'Called', text: 'Texted', email: 'Emailed', meeting: 'Saw them', letter: 'Sent a letter', visit: 'Dropped by' };
+export const HOW: Record<InteractionKind, string> = { ...TOUCH, showing: 'Showing', note: 'Note' };
 
 const local = (day: string) => new Date(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10));
 export function showDay(day: string | null): string {

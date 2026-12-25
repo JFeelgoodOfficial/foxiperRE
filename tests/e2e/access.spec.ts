@@ -2,7 +2,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { launch, type Running } from './launch.ts';
 
-const ROOMS = ['Today', 'People', 'Listings', 'Deals', 'Buyers', 'Settings'];
+const ROOMS = ['Today', 'People', 'Groups', 'Listings', 'Deals', 'Buyers', 'Settings'];
 const size = (r: Running, w: number, h: number) => r.app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0]!.setContentSize(w!, h!), [w, h]);
 
 for (const colorScheme of ['light', 'dark'] as const) test(`every room passes the accessibility scan, ${colorScheme}`, async () => {
@@ -11,7 +11,9 @@ for (const colorScheme of ['light', 'dark'] as const) test(`every room passes th
   for (const width of [1280, 900]) {
     await size(r, width, 840);
     for (const name of ROOMS) {
-      await p.getByRole('navigation').getByRole('button', { name: new RegExp(`^${name}`) }).click();
+      await p.getByRole('navigation').getByRole('button', { name: new RegExp(`^${name === 'Groups' ? 'People' : name}`) }).click();
+      if (name === 'Groups') { await p.getByRole('button', { name: 'Groups', exact: true }).click(); await p.getByRole('button', { name: /^Renters/ }).click(); await p.getByRole('button', { name: /Record permission for/ }).click(); }
+      if (name === 'People') await p.getByRole('button', { name: 'Everyone', exact: true }).click();
       if (name === 'People') await p.getByRole('button', { name: /Theo Okafor/ }).click();
       await p.waitForTimeout(300);
       const { violations } = await new AxeBuilder({ page: p }).setLegacyMode().withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
@@ -30,6 +32,7 @@ test('she can do it all from the keyboard', async () => {
   await expect(p.getByRole('heading', { level: 1, name: 'Listings' })).toBeFocused();
   await p.keyboard.press('Control+2');
   await expect(p.getByRole('heading', { level: 1, name: 'People' })).toBeFocused();
+  for (const name of ['Everyone', 'Groups']) { await p.keyboard.press('Tab'); await expect(p.getByRole('button', { name, exact: true })).toBeFocused(); }
   await p.keyboard.press('Tab');
   await expect(p.getByRole('button', { name: 'Add someone' })).toBeFocused();
   expect(await p.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle)).not.toBe('none');

@@ -99,3 +99,12 @@ dialog { border: 0; border-radius: 14px; padding: 22px 24px; width: min(520px, 9
   .perm-form { grid-template-columns: 1fr 1fr; } .grid3 { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0s !important; transition-duration: 1ms !important; transition-delay: 0s !important; } .page { animation: arrive 180ms ease-out !important; } }
+
+/* Staying in touch and groups */
+.reach { list-style: none; padding: 0; margin: 0; } .reach li { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; border-top: 1px solid var(--line); padding: 10px 6px; } .reach li:last-child { border-bottom: 1px solid var(--line); } .reach li > div:first-child .hint { display: block; } .reach .ways { grid-column: 1 / -1; padding: 4px 0 6px; }
+.name { font: 600 16px var(--body); color: inherit; background: none; border: 0; padding: 0; cursor: pointer; } .name:hover { color: var(--teal); text-decoration: underline; text-underline-offset: 2px; }
+.ways { display: flex; flex-wrap: wrap; gap: 8px; } .ways .btn { min-height: 34px; padding-block: 5px; font-size: 15px; } input.short-date:not([type=checkbox]) { width: 150px; } .logged { font-size: 14px; color: var(--teal); min-height: 21px; margin: 8px 0 0; }
+.new-group { margin-bottom: 4px; } .new-group .field { margin-bottom: 8px; } .split-list .segments { display: flex; } .split-list .segments button { flex: 1; padding-inline: 8px; } .group-settings { margin-top: 18px; }
+.members { list-style: none; padding: 0; margin: 10px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0 16px; } .drops { padding-left: 20px; margin: 0 0 10px; }
+.ideas { margin: -4px 0 14px; display: flex; flex-wrap: wrap; gap: 6px; } .ideas button { font: 14px var(--body); color: var(--teal); background: none; border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; text-align: left; } .ideas button:hover { background: var(--teal-soft); }
+.ask { background: var(--teal-soft); border-radius: 10px; padding: 14px 16px; margin-bottom: 18px; } .ask fieldset { border: 0; padding: 0; margin: 0; } .ask legend { font-weight: 600; padding: 0; }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Proposal, Task } from '../../core/types.ts';
 import { Button, Check } from '../components/bits.tsx';
 import { DraftEditor } from '../components/DraftEditor.tsx';
+import { StayInTouch } from '../components/Touch.tsx';
 import { ProposalCard } from '../components/ProposalCard.tsx';
 import { call, count, KIND, showDay, useAction, useApp, useCall } from '../lib.tsx';
 
@@ -11,8 +12,8 @@ export function Today() {
   const { data } = useCall('home'), { go } = useApp(), { busy, run } = useAction();
   const [note, setNote] = useState(''), [found, setFound] = useState<Proposal[]>([]);
   if (!data) return <div className="page" aria-busy="true" />;
-  const people = data.queue.length, name = data.settings.agentName.split(' ')[0];
-  const bits = [people && `${count(people, 'person', 'people')} to contact`, data.drafts.length && `${count(data.drafts.length, 'draft')} waiting for you`].filter(Boolean);
+  const waiting = data.queue.filter(q => q.kind !== 'quiet'), people = waiting.length, name = data.settings.agentName.split(' ')[0];
+  const bits = [people && `${count(people, 'person', 'people')} waiting to hear from you`, data.drafts.length && `${count(data.drafts.length, 'draft')} waiting for you`].filter(Boolean);
   const sort = () => run('sort', async () => { const p = await call('propose', { note }); setFound(f => [p, ...f]); setNote(''); });
 
   return (
@@ -42,19 +43,20 @@ export function Today() {
 
       {people > 0 && (
         <section>
-          <h2>Who to contact</h2>
-          <ol className="queue">{data.queue.slice(0, 12).map(q => (
+          <h2>Waiting to hear from you</h2>
+          <ol className="queue">{waiting.slice(0, 12).map(q => (
             <li key={q.contactId}><button type="button" onClick={() => go('people', q.contactId)}><b>{q.name}</b><span className={q.overdue ? 'late' : ''}>{q.reason}</span></button></li>))}</ol>
           {people > 12 && <p className="hint">And {people - 12} more in <button type="button" className="link" onClick={() => go('people')}>People</button>.</p>}
         </section>
       )}
+      <StayInTouch people={data.queue.filter(q => q.kind === 'quiet')} reach={data.reach} />
       <section>
         <h2>To do</h2>
         <Tasks tasks={data.due} />
         {data.later > 0 && <p className="hint">{count(data.later, 'task')} due after this week.</p>}
         <AddTask />
       </section>
-      {data.drafts.length > 0 && <section><h2>Drafts waiting for you</h2>{data.drafts.map(d => <DraftEditor key={d.id} draft={d} where={d.contactName ?? d.address ?? undefined} />)}</section>}
+      {data.drafts.length > 0 && <section><h2>Drafts waiting for you</h2>{data.drafts.map(d => <DraftEditor key={d.id} draft={d} where={d.contactName ?? d.groupName ?? d.address ?? undefined} />)}</section>}
     </div>
   );
 }

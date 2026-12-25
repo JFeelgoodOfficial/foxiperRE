@@ -9,7 +9,7 @@ export function Settings() {
   const { busy, run } = useAction(), [asking, setAsking] = useState<string | null>(null);
   if (!s) return <div className="page" aria-busy="true" />;
   const save = (p: Partial<S>) => run('save', () => call('saveSettings', p), 'Saved.');
-  const text = (k: 'agentName' | 'licensedName' | 'teamName' | 'phone' | 'email' | 'website' | 'mlsName' | 'modelName' | 'modelUrl', label: string, hint?: string, placeholder?: string) => <Inline label={label} value={s[k]} hint={hint} placeholder={placeholder} save={v => save({ [k]: v })} />;
+  const text = (k: 'agentName' | 'licensedName' | 'teamName' | 'phone' | 'email' | 'website' | 'mailAddress' | 'mlsName' | 'modelName' | 'modelUrl', label: string, hint?: string, placeholder?: string) => <Inline label={label} value={s[k]} hint={hint} placeholder={placeholder} save={v => save({ [k]: v })} />;
   return (
     <div className="page">
       <h1 tabIndex={-1}>Settings</h1>
@@ -21,6 +21,11 @@ export function Settings() {
         <div className="two">{text('licensedName', 'Your name as licensed')}{text('teamName', 'Registered team name', 'Leave blank if you don’t use one.')}</div>
         <div className="two">{text('agentName', 'What to call you')}{text('phone', 'Phone on ads')}</div>
         <div className="two">{text('email', 'Email on ads')}{text('website', 'Website')}</div>
+        {text('mailAddress', 'Mailing address on group emails', 'An office address or PO box is fine. People you email will see it.')}
+      </section>
+      <section>
+        <h2>Staying in touch</h2>
+        <Inline label="People to reach each week" type="number" value={String(s.weeklyReach)} hint="Today shows this many and no more. Busy season at school? Make it two. Zero hides the list." save={v => save({ weeklyReach: Math.min(50, Math.max(0, Math.round(+v || 0))) })} />
       </section>
       <section>
         <h2>Your MLS</h2>

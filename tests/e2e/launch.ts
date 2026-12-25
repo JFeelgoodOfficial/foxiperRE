@@ -13,6 +13,6 @@ export async function launch(opts: { dir?: string; sample?: boolean; offline?: b
   const app = await _electron.launch({ args: ARGS, env });
   const page = await app.firstWindow();
   await page.getByRole('heading', { level: 1 }).waitFor();
-  if (opts.sample) { await page.getByRole('button', { name: 'Load sample data' }).click(); await page.getByText('Who to contact').waitFor(); }
+  if (opts.sample) { await page.getByRole('button', { name: 'Load sample data' }).click(); await page.getByRole('heading', { name: 'Waiting to hear from you' }).waitFor(); }
   return { app, page, dir, ollama, env, close: async () => { await app.close(); await ollama.close(); } };
 }

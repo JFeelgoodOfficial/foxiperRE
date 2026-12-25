@@ -1,3 +1,4 @@
+import { checkRemarks } from '../../src/core/gate/remarks.ts';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { fairHousing } from '../../src/core/gate/fairhousing.ts';
 import { removeSensitive, scanSensitive } from '../../src/core/gate/sensitive.ts';
@@ -17,7 +18,7 @@ describe('fair-housing phrases', () => {
 });
 
 describe('things never stored about a person', () => {
-  test.each(['They have two kids', 'She is pregnant', 'He’s going through a divorce', 'they are Catholic', 'nice Hispanic couple', 'she is 72.', 'uses a wheelchair', 'SSN 123-45-6789', 'routing number 111000025', 'their church is nearby', 'recovering from surgery', 'an elderly couple'])(
+  test.each(['They have two kids', 'She is pregnant', 'He’s going through a divorce', 'they are Catholic', 'hes jewish so no saturday calls', 'shes 72.', 'theyre muslim', 'nice Hispanic couple', 'she is 72.', 'uses a wheelchair', 'SSN 123-45-6789', 'routing number 111000025', 'their church is nearby', 'recovering from surgery', 'an elderly couple'])(
     'catches: %s', t => expect(scanSensitive(t).length).toBeGreaterThan(0));
   test.each(['Liked the family room', 'Worried about the age of the roof', 'wants white cabinets', 'budget is 450,000', 'call at 512-555-0142', 'house is 30 years old brick', 'near the church parking lot', 'they liked the black granite', 'listing expires in 30 days', 'They have two offers', 'has a small pool', 'Offer is 98% of list'])(
     'leaves alone: %s', t => expect(scanSensitive(t)).toEqual([]));
@@ -115,6 +116,13 @@ describe('the approval gate', () => {
     expect(m.desk.release(v.id).text).toBe('Three bedrooms.\n\nRosa Example, Sample Oak Realty LLC');
   });
   test('MLS length and broker rules', async () => {
+    expect(codes(await ad('Three bedrooms. 3% to the buyer’s agent.'))).toContain('mls_commission');
+    expect(codes(await ad('Three bedrooms. 3% to the buyer’s agent.', 'flyer'))).not.toContain('mls_commission');
+    expect(codes(await ad('Three bedrooms. Shown by Rosa Example.'))).toContain('mls_name');
+    expect(codes(await ad('Three bedrooms. Offered by Sample Oak Realty LLC.'))).toContain('mls_broker');
+    m.store.saveSettings({ mlsLimit: 1024 });
+    expect(codes(await ad('a'.repeat(1024)))).not.toContain('too_long');
+    expect(codes(await ad('a'.repeat(1025)))).toContain('too_long');
     m.store.saveSettings({ mlsLimit: 20 });
     expect(codes(await ad('Three bedrooms and two baths, 3 bedrooms.'))).toContain('too_long');
     m.store.saveSettings({ mlsLimit: null, mlsBrokerInRemarks: 'required' });
@@ -142,4 +150,17 @@ describe('the approval gate', () => {
     const v = await ad('Three bedrooms.');
     expect(() => m.desk.approve(v.id, 'Something older')).toThrow(/changed/);
   });
+});
+
+describe('what stays out of MLS public remarks', () => {
+  const found = (t: string) => checkRemarks(t).blocks.map(b => b.code);
+  test.each([
+    ['mls_commission', ['3% to buyer’s agent.', "Seller pays buyer's agent 2.5%.", 'Buyer agent commission offered.', 'Buyers agent bonus of $2,000.', 'BAC 3%.', 'Compensation negotiable.', 'Co-op fee 3%.', 'Co-op 3%.', 'Agent bonus if closed by May.', 'Concessions toward buyer’s broker.']],
+    ['mls_contact', ['Rosa 512-555-0142.', 'Text (512) 555-0142.', 'rosa@example.com', 'See www.example.com/maple', 'Tour at maplestreet.com.', 'Follow @rosasells.']],
+    ['mls_call', ['Call today.', 'Contact the listing agent.', 'Schedule a showing.', 'Text me for details.']],
+    ['mls_access', ['Lockbox on the front door.', 'Gate code 4411.', 'The alarm code is on the counter.', 'Currently vacant.', 'Tenant-occupied.', 'Showings by appointment.', '24 hour notice.']],
+    ['mls_open_house', ['Open house Sunday 2 to 4.']],
+  ])('%s', (code, list) => { for (const t of list) expect(found(t), t).toContain(code); });
+  test.each(['Licensed by the Texas Real Estate Commission.', 'Three bedrooms and two baths across 1,840 square feet.', 'A co-op building with an elevator.', 'The HOA fee is $40 a month.', 'Listed at $450,000.', 'Bonus room over the garage.', 'A gated entry and an alarm system.', 'Keyless entry at the front door.', 'The open kitchen faces the house next door.', 'Built to the 2021 energy code.', 'Zoned for mixed use, with a key lot on 1200 Main.'])('fine: %s', t => expect(found(t)).toEqual([]));
+  test('a seller credit is pointed out, not stopped', () => expect(checkRemarks('Seller credit of $5,000 toward closing.')).toMatchObject({ blocks: [], warnings: [{ code: 'mls_concession' }] }));
 });
