@@ -87,10 +87,15 @@ test('changing the purpose of an approved message removes its approval', () => {
   m.desk.approve(v.id, v.body);
   expect(m.desk.view(m.store.updateDraft(v.id, { purpose: 'marketing' })).status).toBe('draft');
 });
-test('numbers that aren’t in her notes are pointed out', () => {
+test('a number that isn’t in her notes stops approval until she says it’s right', () => {
   const c = m.store.addContact({ name: 'Elena Garcia' });
   const d = m.store.addDraft({ type: 'follow_up_email', purpose: 'service', contactId: c.id, propertyId: null, subject: 'x', body: 'Homes like this sell for $450,000.' });
-  expect(m.desk.view(d).check.warnings.map(w => w.quote)).toContain('$450,000');
+  expect(m.desk.view(d).check.blocks.map(w => w.quote)).toEqual(['$450,000']);
+  expect(() => m.desk.approve(d.id, d.body)).toThrow();
+  expect(m.desk.view(m.store.updateDraft(d.id, { confirmed: ['$450,000'] })).check.blocks).toEqual([]);
+  // What qwen3:8b really wrote when asked to answer a roof question it had no answer to.
+  const roof = m.store.addDraft({ type: 'follow_up_email', purpose: 'service', contactId: c.id, propertyId: null, subject: 'Roof', body: 'Elena, the roof was replaced in 2020.' });
+  expect(m.desk.view(roof).check.blocks.map(b => b.quote)).toEqual(['2020']);
 });
 
 test('the queue goes promises, then deadlines, then silence, with a reason each', () => {

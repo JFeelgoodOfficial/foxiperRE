@@ -2,7 +2,9 @@ import { addDays, daysBetween } from '../dates.ts';
 import type { AdType, CheckResult, Contact, Draft, DraftType, Issue, PropertyDetail, Settings } from '../types.ts';
 import { checkFacts } from './facts.ts';
 import { fairHousing } from './fairhousing.ts';
-import { hashText, normal } from './text.ts';
+import { digits, hashText, normal } from './text.ts';
+
+const NUMBER = /\$?\d[\d,.]*\d%?|\d+%?|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/gi;
 
 export const AD_TYPES: AdType[] = ['mls', 'caption', 'buyer_email', 'flyer'];
 export const isAd = (t: DraftType): t is AdType => (AD_TYPES as string[]).includes(t);
@@ -92,9 +94,12 @@ export function evaluateDraft(d: Draft, ctx: CheckContext): CheckResult {
   if (d.type === 'follow_up_text' && d.body.length > 320) warnings.push({ code: 'long_text', message: `${d.body.length} characters is long for a text.` });
   if ((d.type === 'follow_up_email' || d.type === 'buyer_email') && !d.subject.trim()) blocks.push({ code: 'subject', message: 'The email needs a subject.' });
   if (c && !ad && ctx.history !== undefined) {
-    const known = new Set((ctx.history.match(/\d[\d,.]*\d|\d/g) ?? []).map(n => n.replace(/,/g, '')));
-    for (const n of new Set(d.body.match(/\$?\d[\d,.]*\d%?|\d+%/g) ?? [])) {
-      if (!known.has(n.replace(/[$,%]/g, ''))) warnings.push({ code: 'number', message: `"${n}" isn’t in your notes about ${c.name}.`, quote: n });
+    const known = new Set((digits(ctx.history).match(/\d[\d,.]*\d|\d/g) ?? []).map(n => n.replace(/,/g, '')));
+    // The model has made up a roof date before. A number she never gave stops approval until she says it's right.
+    for (const n of new Set(`${d.subject}\n${d.body}`.match(NUMBER) ?? [])) {
+      const value = digits(n).replace(/[$,%]/g, '');
+      if (known.has(value) || d.confirmed.includes(n)) continue;
+      blocks.push({ code: 'number', message: `"${n}" isn’t in your notes about ${c.name}.`, fix: 'Check it, or take it out.', quote: n, confirmable: true });
     }
   }
 

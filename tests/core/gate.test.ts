@@ -17,7 +17,7 @@ describe('fair-housing phrases', () => {
 });
 
 describe('things never stored about a person', () => {
-  test.each(['They have two kids', 'She is pregnant', 'He’s going through a divorce', 'they are Catholic', 'nice Hispanic couple', 'she is 72.', 'uses a wheelchair', 'SSN 123-45-6789', 'routing number 111000025', 'their church is nearby', 'recovering from surgery', 'an elderly couple'])(
+  test.each(['They have two kids', 'She is pregnant', 'He’s going through a divorce', 'they are Catholic', 'hes jewish so no saturday calls', 'shes 72.', 'theyre muslim', 'nice Hispanic couple', 'she is 72.', 'uses a wheelchair', 'SSN 123-45-6789', 'routing number 111000025', 'their church is nearby', 'recovering from surgery', 'an elderly couple'])(
     'catches: %s', t => expect(scanSensitive(t).length).toBeGreaterThan(0));
   test.each(['Liked the family room', 'Worried about the age of the roof', 'wants white cabinets', 'budget is 450,000', 'call at 512-555-0142', 'house is 30 years old brick', 'near the church parking lot', 'they liked the black granite', 'listing expires in 30 days', 'They have two offers', 'has a small pool', 'Offer is 98% of list'])(
     'leaves alone: %s', t => expect(scanSensitive(t)).toEqual([]));

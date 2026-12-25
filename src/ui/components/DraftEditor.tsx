@@ -90,7 +90,7 @@ export function DraftEditor({ draft, where }: { draft: DraftView; where?: string
 function Fix({ issue: i, view, find, go, confirm }: { issue: Issue; view: DraftView; find(q: string): void; go: ReturnType<typeof useApp>['go']; confirm(): void }) {
   if (['broker_missing', 'broker_unconfirmed', 'license_name', 'mls_limit', 'mls_broker_rule', 'mls_broker'].includes(i.code)) return <Button look="quiet" onClick={() => go('settings')}>Open Settings</Button>;
   if (['permission_unknown', 'channel_refused', 'opted_out', 'do_not_contact'].includes(i.code)) return <Button look="quiet" onClick={() => go('people', view.contactId)}>Open {view.contactName}</Button>;
-  return <span className="fix-buttons">{i.quote && <Button look="quiet" onClick={() => find(i.quote!)}>Show me</Button>}{i.confirmable && <Button look="quiet" onClick={confirm}>No claim here</Button>}</span>;
+  return <span className="fix-buttons">{i.quote && <Button look="quiet" onClick={() => find(i.quote!)}>Show me</Button>}{i.confirmable && <Button look="quiet" onClick={confirm}>{i.code === 'number' ? 'It’s right' : 'No claim here'}</Button>}</span>;
 }
 
 /** The same text, same type, sitting behind a see-through text box, so problem words can be coloured in. */

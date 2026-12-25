@@ -29,7 +29,7 @@ const UNITS: [string, RegExp, RegExp][] = [
   ['acres', /(\d*\.?\d+)[ -]*acres?\b/gi, /acre|lot/i],
   ['price', /\$\s?(\d[\d,.]*\d|\d)(?:\s?k\b)?/gi, /price|cost|fee|due|tax|hoa/i],
 ];
-const NO = /^(?:no|none|not?\b.*|n\/a|false|0)$/i;
+export const NO = /^(?:no|none|not?\b.*|n\/a|false|0)$/i;
 const num = (s: string) => String(parseFloat(s.replace(/,/g, '')));
 const numbersIn = (s: string) => (digits(s).match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map(num);
 const STOP = new Set('the and with for from this that your you are has have into its our home house property room rooms area space features offers listed listing see schedule tour showing call today details a an of to in on at is it'.split(' '));

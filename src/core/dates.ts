@@ -26,7 +26,8 @@ export function daysBetween(a: string, b: string): number {
 
 /** Turns "Friday", "in two weeks" or "Jan 5" into a date. Returns null rather than guessing. */
 export function resolvePhrase(phrase: string, today: string): string | null {
-  const s = phrase.toLowerCase().replace(/[.,!?]/g, ' ').replace(/\s+/g, ' ').trim();
+  const s = phrase.toLowerCase().replace(/[.,!?]/g, ' ').replace(/\s+/g, ' ').trim()
+    .replace(/\b(?:tmrw|tmr|tmw|tmrow|tomorow|tommorow|tommorrow|tomm?)\b/g, 'tomorrow').replace(/\b(?:2nite|tonite)\b/g, 'tonight');
   const now = parseDay(today)!;
   if (/\b(day after tomorrow)\b/.test(s)) return addDays(today, 2);
   if (/\b(tomorrow)\b/.test(s)) return addDays(today, 1);
@@ -41,6 +42,11 @@ export function resolvePhrase(phrase: string, today: string): string | null {
     const d = new Date(now.getFullYear(), now.getMonth() + n, 1);
     d.setDate(Math.min(now.getDate(), new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
     return isoDay(d);
+  }
+  m = new RegExp(`\\bend of (${MONTHS.map(x => `${x.slice(0, 3)}(?:${x.slice(3)})?`).join('|')}|sept)\\b`).exec(s);
+  if (m) {
+    const month = MONTHS.findIndex(x => x.startsWith(m![1]!.slice(0, 3)));
+    return isoDay(new Date(now.getFullYear() + (month < now.getMonth() ? 1 : 0), month + 1, 0));
   }
   const iso = /\b\d{4}-\d{2}-\d{2}\b/.exec(s);
   if (iso) return isDay(iso[0]) ? iso[0] : null;

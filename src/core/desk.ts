@@ -1,6 +1,7 @@
 import { resolvePhrase } from './dates.ts';
 import { evaluateDraft, fullText, isAd, reviewHash, signature } from './gate/evaluate.ts';
 import { removeSensitive, scanSensitive } from './gate/sensitive.ts';
+import { NO } from './gate/facts.ts';
 import { normal } from './gate/text.ts';
 import type { Model } from './model/adapter.ts';
 import { CopySchema, FollowUpSchema, NoteSchema, ReviewSchema } from './model/schemas.ts';
@@ -54,7 +55,8 @@ export class Desk {
     const okay = (s: string) => !scanSensitive(s).length;
     const tasks: ProposedTask[] = r.tasks.filter(t => okay(t.title)).map(t => {
       const phrase = t.when && inNote(t.when) ? t.when : null;            // a date she didn't write is a date the model made up
-      return { title: t.title, duePhrase: phrase, due: phrase ? resolvePhrase(phrase, today) : null, kind: t.kind };
+      const title = t.title.replace(/^remind (?:me|her|us) to /i, '');
+      return { title: title.charAt(0).toUpperCase() + title.slice(1), duePhrase: phrase, due: phrase ? resolvePhrase(phrase, today) : null, kind: t.kind };
     });
     const personName = r.person_name && inNote(r.person_name) ? r.person_name.trim() : null;
     return this.withPerson({
@@ -117,7 +119,7 @@ export class Desk {
   }
 
   async draftListing(propertyId: number, formats: AdType[]): Promise<DraftView[]> {
-    const p = this.store.getProperty(propertyId), facts = p.facts.filter(f => f.verified);
+    const p = this.store.getProperty(propertyId), facts = p.facts.filter(f => f.verified && !NO.test(f.value.trim()));   // "Pool: No" is worth recording, not advertising
     if (!formats.length) throw new UserError('Pick at least one format.');
     if (facts.length < 3) throw new UserError('Mark at least three facts as verified first. I only write from those.');
     const out: DraftView[] = [];

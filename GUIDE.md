@@ -24,7 +24,8 @@ Press **Real Estate** in Foxiper. A yellow room has something waiting for you. N
 - It checks copy against a list of words such as pool, garage and granite, and against your numbers. An unusual made-up feature can get past. Read every draft.
 - "No concerns found in the text reviewed" means that and no more. It isn't legal advice, and it doesn't see your photos.
 - It tries to leave out personal details such as children, religion or health. Don't type them in the first place, or account numbers, or loan papers.
-- It can misread a note. Check names and dates on the cards.
+- It can misread a note or miss something in it. In testing it skipped a second showing. Check names, dates and tasks on the cards, and use **Add a task** for anything missing.
+- In messages to clients, it stops at any number that isn't in your notes. It can't spot a wrong answer written without one.
 
 ## If something's wrong
 

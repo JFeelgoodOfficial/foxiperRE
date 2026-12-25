@@ -76,7 +76,7 @@ Use made-up people.
 8. Quit the app, then chat with Foxiper about something else. Foxiper still works.
 9. Press the dictation key in the note box and talk.
 10. Time "Sort it out" and "Write 1 draft", first run and second. Record both. Watch memory pressure in Activity Monitor.
-11. Read ten real drafts against their facts. Draft quality with her Qwen model has not been tested.
+11. Read ten real drafts against their facts, and compare ten messy notes with their cards. `qwen3:8b` was tried on Linux with a handful of made-up notes, messages and listings, through llama.cpp instead of Ollama. It missed one appointment in a note, and invented a roof date and a "quiet location" that the app then stopped or now stops. Note any new kind of mistake.
 12. Settings says whether FileVault is on. If it is off, tell her and let her decide.
 13. Make a backup, delete a made-up person, restore, and check they are back.
 
