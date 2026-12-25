@@ -1,5 +1,6 @@
 import { resolvePhrase } from './dates.ts';
 import { evaluateDraft, fullText, isAd, reviewHash, signature } from './gate/evaluate.ts';
+import { checkRemarks } from './gate/remarks.ts';
 import { removeSensitive, scanSensitive } from './gate/sensitive.ts';
 import { NO } from './gate/facts.ts';
 import { normal } from './gate/text.ts';
@@ -122,10 +123,11 @@ export class Desk {
     const p = this.store.getProperty(propertyId), facts = p.facts.filter(f => f.verified && !NO.test(f.value.trim()));   // "Pool: No" is worth recording, not advertising
     if (!formats.length) throw new UserError('Pick at least one format.');
     if (facts.length < 3) throw new UserError('Mark at least three facts as verified first. I only write from those.');
+    const keptOut = (t: string) => { const r = checkRemarks(t); return r.blocks.length + r.warnings.length > 0; };   // a lockbox fact is hers to note, not the MLS description's
     const out: DraftView[] = [];
     for (const format of new Set(formats)) {
       const r = await this.model.complete('listing-copy', {
-        format, address: p.address, city: p.city, status: p.listing.status, facts: facts.map(f => ({ id: f.id, fact: f.label, value: f.value })),
+        format, address: p.address, city: p.city, status: p.listing.status, facts: facts.filter(f => format !== 'mls' || !keptOut(`${f.label}: ${f.value}`)).map(f => ({ id: f.id, fact: f.label, value: f.value })),
         max_characters: format === 'mls' ? this.store.settings().mlsLimit ?? 1000 : undefined,
       }, CopySchema);
       const lines = r.sentences.map(x => ({ sentence: x.text.trim(), factIds: x.fact_ids.filter(id => facts.some(f => f.id === id)) }));

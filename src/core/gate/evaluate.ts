@@ -2,6 +2,7 @@ import { addDays, daysBetween } from '../dates.ts';
 import type { AdType, CheckResult, Contact, Draft, DraftType, Issue, PropertyDetail, Settings } from '../types.ts';
 import { checkFacts } from './facts.ts';
 import { fairHousing } from './fairhousing.ts';
+import { checkRemarks } from './remarks.ts';
 import { digits, hashText, normal } from './text.ts';
 
 const NUMBER = /\$?\d[\d,.]*\d%?|\d+%?|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/gi;
@@ -81,6 +82,8 @@ export function evaluateDraft(d: Draft, ctx: CheckContext): CheckResult {
       blocks.push(...checkFacts(d.body, p.facts, d.citations, d.confirmed, [p.address, p.city, p.zip, ...sig.split('\n')].filter(Boolean)));
     }
     if (d.type === 'mls') {
+      const r = checkRemarks(d.body, s, p?.listing.otherBroker);
+      blocks.push(...r.blocks); warnings.push(...r.warnings);
       if (s.mlsLimit && d.body.length > s.mlsLimit) blocks.push({ code: 'too_long', message: `${d.body.length} characters. Your MLS allows ${s.mlsLimit}.` });
       if (!s.mlsLimit) warnings.push({ code: 'mls_limit', message: `${d.body.length} characters. Your MLS limit isn’t set.`, fix: 'Add it in Settings.' });
       const names = s.brokerName && normal(d.body).includes(normal(s.brokerName));

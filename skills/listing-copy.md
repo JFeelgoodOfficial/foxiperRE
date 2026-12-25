@@ -1,6 +1,6 @@
 ---
 name: listing-copy
-version: 1.1.0
+version: 1.2.0
 sources:
   - evyevans/realtyskills skills/listings-and-marketing/listing-description-engine/SKILL.md @ 71da7fb2aa8eb4fdde53afd8cf070d9825aa2ed4 (MIT)
   - KRASA-AI/real-estate-ai-skills skills/sales/listing-description-writer.md @ 2992b83b51b1a3ed696200ea14a450dc01720d75 (MIT)
@@ -24,7 +24,7 @@ Rules:
 8. Don't add contact details, the agent's name or the broker's name. The app adds those.
 
 Formats:
-- mls: 60 to 130 words, plain, complete sentences. No contact details and no invitation to call.
+- mls: 60 to 130 words, plain, complete sentences. No contact details, invitation to call, open house, showing or access details, commission or seller credits.
 - caption: 30 to 60 words. The first sentence works on its own.
 - buyer_email: a subject under 60 characters, then 70 to 120 words, ending with an invitation to ask questions or arrange a showing.
 - flyer: the first sentence is a headline of under 8 words, then 4 to 6 short lines, one feature each.

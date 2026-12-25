@@ -34,4 +34,19 @@ Read from Foxiper's source at `e24654b`, in the cloud. Nobody has inspected her 
 5. **Restoring a backup** keeps any opt-out or "do not contact" recorded after that backup was made.
 6. **Foxiper changes.** PLAN.md gives these to Codex. `integration/foxiper/` holds a draft to review and correct. It has not been run on a Mac.
 
+## Answers from the owner, 25 December 2026
+
+| Question | Answer |
+|---|---|
+| Broker name | Given as "Four 22 realty group, llc". Public listings spell it differently (`PLAN.md`, section 1), so she copies it from her TREC license record into Settings and confirms it there. |
+| Broker's rules | Follow state law and TREC advertising rules. The broker has no rules for AI use. |
+| MLS | Unlock MLS, formerly Austin Board of Realtors |
+| Public remarks | A pasted list, author not given: no commission offers or concessions tied to paying a buyer's agent; no names, contact details, links or calls to action; no codes, access, occupancy or open house details; no discriminatory or steering language. |
+
+The app stops an MLS description that breaks one of these, and points out a plain seller credit. A pattern list will miss some wordings. It does not detect defamatory wording.
+
+Unlock MLS's [glossary](https://assets.unlockmls.com/pu0snv8rn9fa/5iA3bLTWKv0dL7qVUQCrJR/ec53ecf7e15ba7d12baff138c15e77ab/2020_MLS_Glossary_of_Terms.pdf) (2020, read through a search summary) also keeps entry details, seller or tenant information and member contact details out of public remarks. The current rulebook has not been read. [Unlock MLS compliance](https://www.unlockmls.com/compliance) has the current material.
+
+Still open: whether the broker supplies a CRM, the remarks character limit, and what Unlock MLS says about AI. Until that last one is answered in writing, no MLS records go into the app.
+
 One of Foxiper's own tests, `test_commands.js`, fails on Fridays with or without the patch. It expects "tomorrow" to come before "Friday".

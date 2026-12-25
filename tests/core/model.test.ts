@@ -34,7 +34,7 @@ test('listing copy only ever sees verified facts', async () => {
   identity(m); const p = mapleStreet(m);
   const [d] = await m.desk.draftListing(p.id, ['mls']);
   expect(JSON.stringify(m.ollama.asked[0]!.input.facts)).not.toMatch(/2021/);
-  expect(d!.citations[0]!.factIds).toHaveLength(1); expect(d!.skillVersion).toBe('1.1.0');
+  expect(d!.citations[0]!.factIds).toHaveLength(1); expect(d!.skillVersion).toBe('1.2.0');
 });
 test('do not contact stops a draft before it is written', async () => {
   const c = m.store.addContact({ name: 'Elena Garcia' }); m.store.setContactLimits(c.id, { doNotContact: true });

@@ -45,7 +45,7 @@ async function main() {
   app.on('before-quit', () => { quitting = true; });
   await app.whenReady();
 
-  if (process.platform !== 'darwin') session.defaultSession.setSpellCheckerEnabled(false);     // the Mac has its own; elsewhere Chromium downloads a dictionary
+  if (process.platform !== 'darwin') { session.defaultSession.setSpellCheckerLanguages([]); session.defaultSession.setSpellCheckerEnabled(false); }   // the Mac has its own; elsewhere Chromium downloads a dictionary
   session.defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
 
